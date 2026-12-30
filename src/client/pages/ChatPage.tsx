@@ -62,7 +62,30 @@ interface ActiveRun {
 
 type SettingsPage = 'models' | 'mcp' | 'skills' | 'connectors' | 'knowledge' | 'appearance';
 
-const SUGGESTION_KEYS = ['chat.suggestion1', 'chat.suggestion2', 'chat.suggestion3'] as const;
+const CAPABILITIES = [
+  { icon: Cpu, key: 'chat.capabilityModels' },
+  { icon: Plug, key: 'chat.capabilityTools' },
+  { icon: Cable, key: 'chat.capabilityConnectors' },
+  { icon: BookOpen, key: 'chat.capabilitySkills' },
+] as const;
+
+const PROMPT_CARDS = [
+  {
+    titleKey: 'chat.suggestion1Title',
+    bodyKey: 'chat.suggestion1Body',
+    promptKey: 'chat.suggestion1Prompt',
+  },
+  {
+    titleKey: 'chat.suggestion2Title',
+    bodyKey: 'chat.suggestion2Body',
+    promptKey: 'chat.suggestion2Prompt',
+  },
+  {
+    titleKey: 'chat.suggestion3Title',
+    bodyKey: 'chat.suggestion3Body',
+    promptKey: 'chat.suggestion3Prompt',
+  },
+] as const;
 
 function tempMessageId(): string {
   return `temp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -512,12 +535,21 @@ export default function ChatPage() {
     void updateUiPrefs({ reasoningEffort: effort });
   };
 
-  const handleSuggestion = (promptKey: string): void => {
+  const fillPrompt = (promptKey: string): void => {
     if (!hasModel) {
       setSettingsPage('models');
       return;
     }
-    void sendMessage(t(promptKey));
+    setInput(t(promptKey));
+    composerRef.current?.focus();
+    window.requestAnimationFrame(() => {
+      const composer = composerRef.current;
+      if (!composer) return;
+      composer.focus();
+      composer.style.height = 'auto';
+      composer.style.height = `${Math.min(composer.scrollHeight, 200)}px`;
+      composer.setSelectionRange(composer.value.length, composer.value.length);
+    });
   };
 
   const copyAssistantMessage = async (content: string): Promise<void> => {
@@ -773,6 +805,20 @@ export default function ChatPage() {
                   </div>
                   <h2>{t('chat.greeting')}</h2>
                   <p>{t('chat.welcomeBody')}</p>
+                  <div
+                    className="chat-capabilities"
+                    role="list"
+                    aria-label={t('chat.capabilitiesLabel')}
+                  >
+                    {CAPABILITIES.map(({ icon: Icon, key }) => (
+                      <div key={key} className="chat-capability" role="listitem">
+                        <span className="chat-capability__icon">
+                          <Icon size={15} aria-hidden="true" />
+                        </span>
+                        <span>{t(key)}</span>
+                      </div>
+                    ))}
+                  </div>
                   {!hasModel && providers !== null && (
                     <button
                       type="button"
@@ -784,18 +830,28 @@ export default function ChatPage() {
                       <strong>{t('chat.configureModel')}</strong>
                     </button>
                   )}
-                  <div className="chat-suggestions">
-                    {SUGGESTION_KEYS.map((key) => (
-                      <button
-                        key={key}
-                        type="button"
-                        className="chat-suggestion-item"
-                        onClick={() => handleSuggestion(key)}
-                        disabled={streaming}
-                      >
-                        {t(key)}
-                      </button>
-                    ))}
+                  <div className="chat-prompt-section">
+                    <div className="chat-prompt-section__title">
+                      <Sparkles size={15} aria-hidden="true" />
+                      <span>{t('chat.recommendedPrompts')}</span>
+                    </div>
+                    <div className="chat-prompt-grid">
+                      {PROMPT_CARDS.map(({ titleKey, bodyKey, promptKey }) => (
+                        <button
+                          key={titleKey}
+                          type="button"
+                          className="chat-prompt-card"
+                          onClick={() => fillPrompt(promptKey)}
+                          disabled={streaming}
+                        >
+                          <span className="chat-prompt-card__top">
+                            <span className="chat-prompt-card__title">{t(titleKey)}</span>
+                            <span className="chat-prompt-card__use">{t('chat.suggestionUse')}</span>
+                          </span>
+                          <span className="chat-prompt-card__body">{t(bodyKey)}</span>
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
               ) : (

@@ -17,7 +17,7 @@ v0.1 deliberately focuses on a trustworthy local foundation rather than breadth:
 - an honest knowledge-base entry marked **in development**;
 - complete Simplified Chinese and English UI;
 - a **Display & general** page opened from the signed-in sidebar's **Settings** row (below a divider under Knowledge), with light/dark themes (dark default), CN/EN language selection, and a general font size of 12/14/16/20/24 px or a custom 10–32 px value, stored in IndexedDB.
-- a desktop shell whose interaction follows the reference project: dark theme, top bar, 280px conversation sidebar, welcome suggestions, and settings opened as pages in the right content area from the sidebar footer.
+- a desktop shell whose interaction follows the reference project: dark theme, top bar, 280px conversation sidebar, a welcome page that explains the available capabilities with three suggested prompts that fill the composer, and settings opened as pages in the right content area from the sidebar footer.
 - a broader Chinese design for a **generic multi-platform connector factory with zero-modification sidecar onboarding**: domain-agnostic core, protocol adapters, connector instances, pre-authorized connections, pluggable domain capability packs, business rollback plans, and approval gates. The first local connector slice is implemented; protocol adapters, policy packs, the enterprise gateway, and the rest remain design: [API middle-platform automation](../zh-CN/05-api-middle-platform-automation-plan.md).
 
 ## Architecture at a glance

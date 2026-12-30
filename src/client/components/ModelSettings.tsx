@@ -44,6 +44,8 @@ const PRESETS: Preset[] = [
   },
 ];
 
+const MASKED_API_KEY = '••••••••••••';
+
 interface ModelSettingsProps {
   open: boolean;
   onClose: () => void;
@@ -92,6 +94,7 @@ export function ModelSettings({ open, onClose, onChanged, pageLeading }: ModelSe
   const [providerName, setProviderName] = useState('');
   const [presetKey, setPresetKey] = useState('custom');
   const [hasSavedKey, setHasSavedKey] = useState(false);
+  const [editingKey, setEditingKey] = useState(false);
   const [baseUrl, setBaseUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [modelsText, setModelsText] = useState('');
@@ -110,6 +113,7 @@ export function ModelSettings({ open, onClose, onChanged, pageLeading }: ModelSe
     setTestResult(null);
     setFormError(null);
     setApiKey('');
+    setEditingKey(false);
     setLoading(true);
     api<ProvidersState>('/providers')
       .then((state) => {
@@ -312,25 +316,82 @@ export function ModelSettings({ open, onClose, onChanged, pageLeading }: ModelSe
             <span className="field__hint">{t('models.baseUrlHint')}</span>
           </label>
 
-          <label className="field">
-            <span className="field__label">{t('models.apiKey')}</span>
-            <input
-              className="input input--mono"
-              type="password"
-              value={apiKey}
-              onChange={(event) => {
-                setApiKey(event.target.value);
-                setTestResult(null);
-              }}
-              placeholder={
-                hasSavedKey ? t('models.apiKeyPlaceholderEdit') : t('models.apiKeyPlaceholderNew')
-              }
-              autoComplete="new-password"
-              spellCheck={false}
-              maxLength={500}
-            />
-            <span className="field__hint">{t('models.apiKeyWriteOnly')}</span>
-          </label>
+          <div className="field">
+            <div className="field__label-row">
+              {hasSavedKey && !editingKey ? (
+                <span className="field__label">{t('models.apiKey')}</span>
+              ) : (
+                <label className="field__label" htmlFor="model-api-key">
+                  {t('models.apiKey')}
+                </label>
+              )}
+              <span className={`pill ${hasSavedKey ? 'pill--green' : 'pill--neutral'}`}>
+                {hasSavedKey ? t('models.keyStored') : t('models.noKey')}
+              </span>
+            </div>
+            {hasSavedKey && !editingKey ? (
+              <>
+                <div className="api-key-saved">
+                  <span className="api-key-saved__value" aria-label={t('models.apiKeyMaskedLabel')}>
+                    {MASKED_API_KEY}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn--secondary btn--sm"
+                    onClick={() => {
+                      setEditingKey(true);
+                      setApiKey('');
+                      setTestResult(null);
+                    }}
+                  >
+                    {t('models.apiKeyChange')}
+                  </button>
+                </div>
+                <span className="field__hint">{t('models.apiKeyWriteOnly')}</span>
+              </>
+            ) : (
+              <>
+                <input
+                  id="model-api-key"
+                  className="input input--mono"
+                  type="password"
+                  value={apiKey}
+                  onChange={(event) => {
+                    setApiKey(event.target.value);
+                    setTestResult(null);
+                  }}
+                  placeholder={
+                    hasSavedKey
+                      ? t('models.apiKeyPlaceholderEdit')
+                      : t('models.apiKeyPlaceholderNew')
+                  }
+                  autoComplete="new-password"
+                  spellCheck={false}
+                  maxLength={500}
+                />
+                <div className="api-key-edit-note">
+                  <span className="field__hint">
+                    {hasSavedKey && editingKey
+                      ? t('models.apiKeyReplaceHint')
+                      : t('models.apiKeyWriteOnly')}
+                  </span>
+                  {hasSavedKey && editingKey && (
+                    <button
+                      type="button"
+                      className="btn btn--ghost btn--sm"
+                      onClick={() => {
+                        setEditingKey(false);
+                        setApiKey('');
+                        setTestResult(null);
+                      }}
+                    >
+                      {t('models.apiKeyCancel')}
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
 
           <label className="field">
             <span className="field__label">{t('models.modelsLabel')}</span>

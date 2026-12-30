@@ -623,3 +623,29 @@ Electron 冒烟截图：
 - 重新执行 `npm run dist:win` 成功并更新桌面副本（均为 Medium 完整性）：`LoomWork-0.1.0-win-x64-setup.exe` 为 126,790,008 字节，SHA-256 `2EC619255B0477E7E6F1C4D8AC408BB2009C29C024885DC8A51D68301C271076`；`LoomWork-0.1.0-win-x64.zip` 为 161,067,795 字节，SHA-256 `58DAACC61F4EAB2EC0C37DD7D14514BF9E530EE74F45868F5630A84410D1ABA0`。
 - 新打包应用在隔离 Electron `--user-data-dir` 下启动通过：登录页未出现任何 Chrome/Google 按钮或文案；GitHub 首次配置表单、空提交校验、保存到 `auth-config.json` 后 GitHub 登录入口立即可用，`isPackaged=true` 且无渲染错误。用户正在运行的安装版未被打断。
 - 标准 Electron 冒烟未重跑：本机已有安装版 LoomWork 正在运行并占用单实例锁/用户数据目录；本轮以浏览器 GitHub 登录页冒烟与隔离用户目录的打包 Electron 冒烟验证，移除的正是旧 Chrome/Google 登录分支。
+
+## 19. 模型 API Key 保存状态与开始对话页（新增，Unreleased）
+
+> 日期：2026-12-30
+>
+> 实现位置：`src/client/components/ModelSettings.tsx`、`src/client/styles/components.css`、`src/client/locales/zh-CN.ts`、`src/client/locales/en-US.ts`、`src/client/pages/ChatPage.tsx`、`src/client/styles/chat.css`、`scripts/ui-smoke.mjs`；同步 CHANGELOG、两份 README、英文 OVERVIEW、产品规范、工程规范和 5 张截图。
+
+### 19.1 问题与修复
+
+- **API Key 不是丢失**：保存的密钥一直有效，因此对话正常；后端按既有安全设计只返回 `hasApiKey`，从不下发密钥原文。原界面重新进入时只显示空的密码框和占位提示，容易误以为未保存。
+- **仍不回显密钥**：模型设置页对已保存密钥显示“已保存密钥 / Key saved”状态与固定掩码占位，不再渲染空的可编辑输入框；点击“更改 API Key / Change API Key”才出现空密码框，可点“取消更改 / Cancel change”恢复掩码。保存时留空继续保留原密钥，测试连接和对话继续使用已保存密钥。没有修改后端契约，也没有把密钥发送到界面。
+- **开始对话页**：保留“你好，我是 LoomWork / Hi, I'm LoomWork”和原有配置引导，欢迎语改为说明模型对话、MCP 工具与审批、API 连接器、按需技能及本机数据边界；新增四项能力说明与“推荐提示词 / Suggested prompts”三张卡片（会议纪要、周报、方案决策，含标题、用途说明和填入按钮）。点击卡片只把带结尾空行的模板填入输入框并聚焦，不直接发送；未配置模型时仍引导到模型设置。桌面端 900px 内容列在默认与 16px 字号下完整展示，24px 字号可滚动；小屏改为单列能力与单列卡片。
+
+### 19.2 验证结果
+
+- `npm run check` 通过（退出码 0）：typecheck、lint、format:check、Vitest、Web/服务端构建、Electron 构建与 `verify:dist`；`git diff --check` 通过。默认测试保持 **18 个测试文件、80 项：79 项通过，1 项真实 myBlog 联调用例默认跳过**。`npm audit --registry=https://registry.npmjs.org/` 为 0 个漏洞。
+- `npm run test:ui` 通过：模型设置保存并重新打开后显示 `Key saved` 状态、掩码与掩码的无障碍名称，且不存在可编辑密钥输入框；点击更改出现空输入框，点击取消恢复掩码。欢迎页断言 4 项能力、3 张推荐卡片、推荐提示词标题、页面无横向溢出；点击第一张卡片后断言模板填入并带结尾空行、未发送消息、输入框获得焦点。原登录、设置页、MCP 审批、连接器审计/回档、主题/语言/字号、持久化、隔离与移动端断言全部保持通过。
+- 更新并经人工检查的截图：`chat-welcome.png`、`chat-setup.png`、`model-settings.png`、`chat-light.png`（16px 亮色）、`chat-light-24.png`（24px，可滚动）。其余因时间戳等运行差异变化的无关截图已还原，不计入本次改动。
+- 重新执行 `npm run dist:win` 成功。新版打包应用在隔离 ASCII 目录、独立 Electron `--user-data-dir` 与隔离数据目录中启动通过（`isPackaged=true`，无渲染错误）：欢迎页四项能力与三张卡片正常且无横向溢出；未配置模型时点击推荐提示词进入模型设置；配置后点击卡片填入并聚焦输入框且不发送；重新打开设置显示掩码、无空输入框；“更改 → 取消”恢复掩码；“更改后留空保存”关闭并重开后仍显示已保存状态，磁盘上的 `providers.json` 密钥保持原值；随后对话的真实流式请求携带已保存密钥并收到回复（共 2 次模型请求，均鉴权成功）。
+- 新打包应用测试结束后已清理隔离目录；用户正在运行的安装版 LoomWork 进程未被打断。因该安装版仍占用单实例锁，标准 `npm run test:electron` 未重跑，改以隔离用户目录的打包应用冒烟覆盖本次界面。
+- 重新打包后的桌面副本 `C:\Users\qqq\Desktop\LoomWork-Install\` 已更新，两个文件均带 Medium 完整性标签：
+
+| 新产物 | 大小 | SHA-256 |
+| --- | --- | --- |
+| `LoomWork-0.1.0-win-x64-setup.exe` | 126,791,004 字节（120.9 MiB） | `34BD182B0805779ABACA9153F64C41B05C7429ED3F579250C36F288019E141E4` |
+| `LoomWork-0.1.0-win-x64.zip` | 161,068,792 字节（153.6 MiB） | `DF454061503A9942762F9A039E25AE2FAC55E979EAB8AF9E74F8737E2E4A06D2` |

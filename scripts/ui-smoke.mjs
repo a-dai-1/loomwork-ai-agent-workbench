@@ -526,6 +526,31 @@ try {
     (await panel.locator('.select-shell--block').count()) === 1,
     'default model select must use the shared select style',
   );
+  await panel.locator('.pill--green', { hasText: 'Key saved' }).waitFor();
+  const maskedKey = panel.locator('.api-key-saved__value');
+  await maskedKey.waitFor();
+  assert(
+    (await maskedKey.textContent()) === '••••••••••••' &&
+      (await maskedKey.getAttribute('aria-label')) === 'Saved API key (hidden)',
+    'reopening model settings must show a masked saved API key instead of an empty input',
+  );
+  assert(
+    (await panel.locator('#model-api-key').count()) === 0,
+    'the saved API key must stay hidden until the user requests a change',
+  );
+  await panel.getByRole('button', { name: 'Change API Key' }).click();
+  const apiKeyInput = panel.locator('#model-api-key');
+  await apiKeyInput.waitFor();
+  assert(
+    (await apiKeyInput.inputValue()) === '',
+    'changing the API key must start from an empty input',
+  );
+  await panel.getByRole('button', { name: 'Cancel change' }).click();
+  await panel.locator('.api-key-saved__value').waitFor();
+  assert(
+    (await panel.locator('#model-api-key').count()) === 0,
+    'cancelling an API key change must restore the masked saved state',
+  );
   await shot('model-settings.png');
   await panel.getByRole('button', { name: 'Back to chat' }).click();
   await panel.waitFor({ state: 'hidden' });
@@ -903,8 +928,57 @@ try {
 
   // 6. Chat: welcome, real MCP approval, tool execution, final answer.
   await page.getByText("Hi, I'm LoomWork").waitFor();
+  assert(
+    (await page.locator('.chat-capability').count()) === 4,
+    'the welcome page must explain the four core capabilities',
+  );
+  for (const capability of [
+    'Chat with any OpenAI-compatible model',
+    'Call MCP tools, with approval for key actions',
+    'Turn existing APIs into approval-gated tools',
+    'Load skills on demand; data stays local',
+  ]) {
+    await page.getByText(capability, { exact: true }).waitFor();
+  }
+  assert(
+    (await page.locator('.chat-prompt-card').count()) === 3,
+    'the welcome page must offer three suggested prompts',
+  );
+  await page.locator('.chat-prompt-section__title', { hasText: 'Suggested prompts' }).waitFor();
+  const welcomeOverflow = await page.evaluate(() => {
+    const messages = document.querySelector('.chat-messages');
+    return {
+      page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      messages: messages ? messages.scrollWidth - messages.clientWidth : 1,
+    };
+  });
+  assert(
+    welcomeOverflow.page <= 0 && welcomeOverflow.messages <= 0,
+    'the welcome page must not overflow horizontally',
+  );
   await shot('chat-welcome.png');
   const composer = page.locator('.chat-composer__textarea');
+  await page.locator('.chat-prompt-card').first().click();
+  await page.waitForFunction(() =>
+    document
+      .querySelector('.chat-composer__textarea')
+      ?.value.includes('Turn the following meeting notes'),
+  );
+  assert(
+    (await composer.inputValue()).endsWith('\n\n'),
+    'a suggested prompt must leave space to add the user content',
+  );
+  assert(
+    (await page.locator('.chat-message-user').count()) === 0,
+    'using a suggested prompt must only fill the composer, not send it',
+  );
+  assert(
+    await page.evaluate(
+      () => document.activeElement?.classList.contains('chat-composer__textarea') === true,
+    ),
+    'using a suggested prompt must focus the composer',
+  );
+  await composer.fill('');
   await composer.fill('Please use the echo tool.');
   await page.getByRole('button', { name: 'Send message' }).click();
   await page.getByRole('dialog').getByRole('heading', { name: 'Allow this tool call?' }).waitFor();

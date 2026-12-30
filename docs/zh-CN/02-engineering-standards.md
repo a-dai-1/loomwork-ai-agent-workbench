@@ -392,7 +392,7 @@
 | 单元 | Vitest | 原子 JSON、路径隔离、OpenAI SSE 解析（分片/推理/工具/JSON 兜底）、Markdown 技能解析、i18n 键一致、字号预设与归一化、密钥掩码/脱敏 |
 | 集成 | Vitest + 真实本地 HTTP + 假上游 | GitHub Device Flow、登录页 GitHub Client ID 首次配置与 `auth-config.json` 持久化、会话 Cookie、401、两用户隔离、模型服务 CRUD 与测试、MCP API、技能（初始为空、遗留内置记录过滤、CRUD、校验与隔离）、对话流与审批、真实 MCP stdio 工具调用 |
 | 构建 | `tsc --noEmit`、`vite build`、`tsup`、`tsup --config tsup.electron.config.ts` | 前后端与 Electron 主进程/预加载类型、生产构建、前端产物不含内部 MCP 策略正文 |
-| 浏览器冒烟 | Playwright Core + 无头 Chrome | demo 登录、GitHub 首次配置表单与 `auth-config.json` 写入、GitHub Device Flow 登录页（假上游）、顶栏无语言下拉与无悬浮设置按钮、侧栏知识库下方的设置行及分隔线、统一自绘下拉框、六个右侧设置页（`role=region`、无弹窗遮罩/对话框、侧栏当前项高亮、页面间直接切换、移动端抽屉收起）、亮/暗主题、CN/EN、字号预设与自定义、真实 MCP 工具审批、持久化、i18n、用户隔离、移动端视口 |
+| 浏览器冒烟 | Playwright Core + 无头 Chrome | demo 登录、GitHub 首次配置表单与 `auth-config.json` 写入、GitHub Device Flow 登录页（假上游）、顶栏无语言下拉与无悬浮设置按钮、侧栏知识库下方的设置行及分隔线、统一自绘下拉框、六个右侧设置页（`role=region`、无弹窗遮罩/对话框、侧栏当前项高亮、页面间直接切换、移动端抽屉收起）、模型设置重开后的已保存密钥掩码/更改/取消、欢迎页四项能力与推荐提示词填入输入框、亮/暗主题、CN/EN、字号预设与自定义、真实 MCP 工具审批、持久化、i18n、用户隔离、移动端视口 |
 | 桌面冒烟 | Playwright `_electron` + 真实 Electron | 内嵌回环服务、preload 桥、桌面登录页、预览登录与聊天壳；GitHub 模式下的 Device Flow 代码页、外链交由系统浏览器、不新开窗口、自动登录与刷新保持 |
 | 手工验收 | 本地 demo 模式 + Electron / 浏览器 | 真实窗口尺寸、视觉、侧栏设置入口与下拉框、通过设置切换语言、审批弹窗、刷新/重启持久化 |
 

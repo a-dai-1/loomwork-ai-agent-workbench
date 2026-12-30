@@ -670,6 +670,44 @@
   line-height: 1.5;
 }
 
+.api-key-saved {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 7px 0 12px;
+  border: 1px solid var(--fill-strong);
+  border-radius: var(--radius-sm);
+  background: var(--input-bg);
+}
+
+.api-key-saved__value {
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 1.05rem;
+  letter-spacing: 0.12em;
+  line-height: 1;
+  user-select: none;
+}
+
+.api-key-edit-note {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.api-key-edit-note .field__hint {
+  flex: 1;
+  min-width: 180px;
+}
+
+.api-key-edit-note .btn {
+  flex-shrink: 0;
+}
+
 .input {
   width: 100%;
   height: 40px;
