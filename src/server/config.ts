@@ -11,15 +11,6 @@ export interface GitHubOAuthConfig {
   apiBase: string;
 }
 
-export interface GoogleOAuthConfig {
-  clientId: string;
-  clientSecret: string;
-  authBase: string;
-  tokenBase: string;
-  userinfoBase: string;
-  waitTimeoutMs: number;
-}
-
 export interface ServerConfig {
   host: string;
   port: number;
@@ -28,7 +19,6 @@ export interface ServerConfig {
   webDist: string | null;
   authMode: AuthMode;
   github: GitHubOAuthConfig;
-  google: GoogleOAuthConfig;
   cookieSecure: boolean;
   appOrigin: string | null;
   allowedHosts: string[];
@@ -60,16 +50,6 @@ export function loadConfig(
     throw new Error('WORKLOOM_AUTH_MODE must be "github" or "demo"');
   }
   const authMode: AuthMode = rawAuthMode;
-
-  const rawGoogleWaitTimeout = env.GOOGLE_LOGIN_WAIT_TIMEOUT_MS?.trim();
-  const googleWaitTimeoutMs = rawGoogleWaitTimeout ? Number(rawGoogleWaitTimeout) : 120_000;
-  if (
-    !Number.isInteger(googleWaitTimeoutMs) ||
-    googleWaitTimeoutMs < 1_000 ||
-    googleWaitTimeoutMs > 900_000
-  ) {
-    throw new Error('GOOGLE_LOGIN_WAIT_TIMEOUT_MS must be an integer between 1000 and 900000');
-  }
 
   const rawDataDir = env.WORKLOOM_DATA_DIR?.trim();
   const dataDir = rawDataDir ? path.resolve(process.cwd(), rawDataDir) : defaultDataDir();
@@ -104,19 +84,6 @@ export function loadConfig(
       clientId: githubClientId,
       oauthBase: (env.GITHUB_OAUTH_BASE?.trim() || 'https://github.com').replace(/\/+$/, ''),
       apiBase: (env.GITHUB_API_BASE?.trim() || 'https://api.github.com').replace(/\/+$/, ''),
-    },
-    google: {
-      clientId: env.GOOGLE_CLIENT_ID?.trim() || '',
-      clientSecret: env.GOOGLE_CLIENT_SECRET?.trim() || '',
-      authBase: (env.GOOGLE_AUTH_BASE?.trim() || 'https://accounts.google.com').replace(/\/+$/, ''),
-      tokenBase: (env.GOOGLE_TOKEN_BASE?.trim() || 'https://oauth2.googleapis.com').replace(
-        /\/+$/,
-        '',
-      ),
-      userinfoBase: (
-        env.GOOGLE_USERINFO_BASE?.trim() || 'https://openidconnect.googleapis.com'
-      ).replace(/\/+$/, ''),
-      waitTimeoutMs: googleWaitTimeoutMs,
     },
     cookieSecure: env.WORKLOOM_COOKIE_SECURE === 'true',
     appOrigin,

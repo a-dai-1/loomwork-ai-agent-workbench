@@ -49,8 +49,6 @@ env.WORKLOOM_DATA_DIR = dataDir;
 env.GITHUB_CLIENT_ID = CLIENT_ID;
 env.GITHUB_OAUTH_BASE = fake.state.baseUrl;
 env.GITHUB_API_BASE = fake.state.baseUrl;
-env.GOOGLE_CLIENT_ID = '';
-env.GOOGLE_CLIENT_SECRET = '';
 env.WORKLOOM_COOKIE_SECURE = 'false';
 env.ELECTRON_DISABLE_SECURITY_WARNINGS = 'true';
 
@@ -87,15 +85,6 @@ try {
     name: /Continue with GitHub|使用 GitHub 继续/,
   });
   await githubButton.waitFor({ timeout: 20_000 });
-  const unconfiguredChrome = page.getByRole('button', {
-    name: /Continue with Chrome|使用 Chrome 登录/,
-  });
-  await unconfiguredChrome.waitFor();
-  assert(
-    await unconfiguredChrome.isDisabled(),
-    'Chrome sign-in must remain visible but disabled when Google is not configured',
-  );
-  await page.getByText(/GOOGLE_CLIENT_ID/).waitFor();
   assert(
     page.url().startsWith('http://127.0.0.1:'),
     'renderer must load from the embedded service',

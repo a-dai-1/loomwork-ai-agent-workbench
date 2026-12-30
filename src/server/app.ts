@@ -4,7 +4,6 @@ import path from 'node:path';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import { APP_NAME, APP_VERSION } from '../shared/constants';
 import { GitHubOAuthService } from './auth/github';
-import { GoogleOAuthService } from './auth/google';
 import { createRequireAuth } from './auth/middleware';
 import { SessionStore } from './auth/session-store';
 import { UserStore } from './auth/user-store';
@@ -53,7 +52,7 @@ function securityHeaders(_req: Request, res: Response, next: NextFunction): void
       "default-src 'self'",
       "script-src 'self'",
       "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: https://avatars.githubusercontent.com https://*.googleusercontent.com",
+      "img-src 'self' data: https://avatars.githubusercontent.com",
       "font-src 'self' data:",
       "connect-src 'self'",
       "object-src 'none'",
@@ -160,7 +159,6 @@ export async function createApp(config: ServerConfig): Promise<LoomWorkApp> {
     users: new UserStore(config.dataDir),
     sessions: new SessionStore(config.dataDir),
     github: new GitHubOAuthService(config.github),
-    google: new GoogleOAuthService(config.google),
     registry: new RunRegistry(),
     contexts: new UserContextRegistry(config.dataDir),
   };

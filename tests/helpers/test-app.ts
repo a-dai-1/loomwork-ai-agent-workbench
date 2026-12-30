@@ -7,7 +7,6 @@ import {
   DEMO_PROFILES,
   type AuthMode,
   type GitHubOAuthConfig,
-  type GoogleOAuthConfig,
   type ServerConfig,
 } from '../../src/server/config';
 
@@ -24,7 +23,6 @@ export async function createTestHarness(
   options: {
     authMode?: AuthMode;
     github?: Partial<GitHubOAuthConfig>;
-    google?: Partial<GoogleOAuthConfig>;
     webDist?: string | null;
   } = {},
 ): Promise<TestHarness> {
@@ -41,14 +39,6 @@ export async function createTestHarness(
       clientId: options.github?.clientId ?? 'test-client-id',
       oauthBase: options.github?.oauthBase ?? 'http://127.0.0.1:9',
       apiBase: options.github?.apiBase ?? 'http://127.0.0.1:9',
-    },
-    google: {
-      clientId: options.google?.clientId ?? '',
-      clientSecret: options.google?.clientSecret ?? '',
-      authBase: options.google?.authBase ?? 'http://127.0.0.1:9',
-      tokenBase: options.google?.tokenBase ?? 'http://127.0.0.1:9',
-      userinfoBase: options.google?.userinfoBase ?? 'http://127.0.0.1:9',
-      waitTimeoutMs: options.google?.waitTimeoutMs ?? 120_000,
     },
     cookieSecure: false,
     appOrigin: null,

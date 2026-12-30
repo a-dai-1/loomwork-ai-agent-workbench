@@ -4,7 +4,6 @@ import { readJsonFile, writeJsonAtomic } from '../storage/json-store';
 import { usersFilePath } from '../storage/paths';
 import { nowIso } from '../utils';
 import type { GitHubProfile } from './github';
-import type { GoogleProfile } from './google';
 
 export interface UserRecord extends PublicUser {
   storageKey: string;
@@ -86,32 +85,6 @@ export class UserStore {
         login: profile.login,
         name: profile.name,
         avatarUrl: null,
-        createdAt: index >= 0 ? file.users[index].createdAt : now,
-        lastLoginAt: now,
-      };
-      if (index >= 0) file.users[index] = record;
-      else file.users.push(record);
-      await writeJsonAtomic(this.filePath, file);
-      return record;
-    });
-  }
-
-  async upsertGoogle(profile: GoogleProfile): Promise<UserRecord> {
-    if (!/^[A-Za-z0-9_-]{1,128}$/.test(profile.googleId)) {
-      throw new Error('Invalid Google user id');
-    }
-    const id = `google:${profile.googleId}`;
-    return this.mutex.run(async () => {
-      const file = await this.read();
-      const now = nowIso();
-      const index = file.users.findIndex((user) => user.id === id);
-      const record: UserRecord = {
-        id,
-        provider: 'google',
-        storageKey: `google-${profile.googleId}`,
-        login: profile.login,
-        name: profile.name,
-        avatarUrl: profile.avatarUrl,
         createdAt: index >= 0 ? file.users[index].createdAt : now,
         lastLoginAt: now,
       };

@@ -66,7 +66,6 @@ describe('GitHub identity and local sessions', () => {
     expect(config.status).toBe(200);
     expect(config.data).toEqual({
       githubEnabled: true,
-      googleEnabled: false,
       demoEnabled: false,
       demoProfiles: [],
     });
@@ -274,12 +273,10 @@ describe('explicit preview mode', () => {
       const anonymous = new TestClient(harness.baseUrl);
       const config = await anonymous.get<{
         githubEnabled: boolean;
-        googleEnabled: boolean;
         demoEnabled: boolean;
         demoProfiles: Array<{ key: string }>;
       }>('/api/auth/config');
       expect(config.data.githubEnabled).toBe(false);
-      expect(config.data.googleEnabled).toBe(false);
       expect(config.data.demoEnabled).toBe(true);
       expect(config.data.demoProfiles.map((profile) => profile.key)).toEqual(['alex', 'maya']);
       const githubStart = await anonymous.post<{ error: { code: string } }>(
@@ -287,11 +284,6 @@ describe('explicit preview mode', () => {
       );
       expect(githubStart.status).toBe(503);
       expect(githubStart.data.error.code).toBe('GITHUB_NOT_CONFIGURED');
-      const googleStart = await anonymous.post<{ error: { code: string } }>(
-        '/api/auth/google/start',
-      );
-      expect(googleStart.status).toBe(503);
-      expect(googleStart.data.error.code).toBe('GOOGLE_NOT_CONFIGURED');
 
       const alex = new TestClient(harness.baseUrl);
       const login = await alex.post<{ user: { id: string; provider: string } }>('/api/auth/demo', {

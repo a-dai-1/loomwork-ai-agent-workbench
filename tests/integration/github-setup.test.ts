@@ -45,14 +45,12 @@ describe('GitHub sign-in setup from the login page', () => {
 
     const before = await client.get<{
       githubEnabled: boolean;
-      googleEnabled: boolean;
       demoEnabled: boolean;
       demoProfiles: unknown[];
     }>('/api/auth/config');
     expect(before.status).toBe(200);
     expect(before.data).toEqual({
       githubEnabled: false,
-      googleEnabled: false,
       demoEnabled: false,
       demoProfiles: [],
     });
@@ -62,14 +60,12 @@ describe('GitHub sign-in setup from the login page', () => {
 
     const saved = await client.put<{
       githubEnabled: boolean;
-      googleEnabled: boolean;
       demoEnabled: boolean;
       demoProfiles: unknown[];
     }>('/api/auth/github/config', { clientId: `  ${CLIENT_ID}  ` });
     expect(saved.status).toBe(200);
     expect(saved.data).toEqual({
       githubEnabled: true,
-      googleEnabled: false,
       demoEnabled: false,
       demoProfiles: [],
     });

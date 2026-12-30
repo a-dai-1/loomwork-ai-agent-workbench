@@ -20,9 +20,9 @@ async function main(): Promise<void> {
       console.warn(
         '[loomwork] WARNING: preview/demo authentication is enabled. Use it for local evaluation only and never expose it to untrusted networks.',
       );
-    } else if (!config.github.clientId && !config.google.clientId) {
+    } else if (!config.github.clientId) {
       console.warn(
-        '[loomwork] No sign-in provider is configured. Set GITHUB_CLIENT_ID for GitHub Device Flow and/or GOOGLE_CLIENT_ID for Chrome/Google sign-in, configure GitHub sign-in from the login page, or use "npm run dev:demo" for local evaluation.',
+        '[loomwork] GitHub sign-in is not configured. Set GITHUB_CLIENT_ID for GitHub Device Flow, configure it from the login page, or use "npm run dev:demo" for local evaluation.',
       );
     }
     if (!['127.0.0.1', 'localhost', '::1'].includes(config.host)) {

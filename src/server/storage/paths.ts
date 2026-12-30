@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-const STORAGE_KEY_PATTERN = /^(gh-\d{1,30}|google-[A-Za-z0-9_-]{1,128}|demo-[a-z0-9-]{1,40})$/;
+const STORAGE_KEY_PATTERN = /^(gh-\d{1,30}|demo-[a-z0-9-]{1,40})$/;
 const CONVERSATION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export function assertStorageKey(storageKey: string): string {

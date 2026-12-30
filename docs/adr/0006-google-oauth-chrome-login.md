@@ -1,6 +1,6 @@
 # ADR-0006: Chrome / Google 登录（OAuth 2.0 授权码 + PKCE）
 
-- 状态：接受
+- 状态：Superseded（已被取代）— 2026-12-30 按用户要求移除 Chrome / Google 登录；相关服务端、客户端、Electron、配置、测试与文档已删除，本记录仅保留为历史决策
 - 日期：2026-12-30
 
 ## 背景

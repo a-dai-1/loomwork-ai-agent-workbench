@@ -82,8 +82,6 @@ const appProcess = spawn(process.execPath, ['--enable-source-maps', 'dist/server
     GITHUB_CLIENT_ID: '',
     GITHUB_OAUTH_BASE: fake.state.baseUrl,
     GITHUB_API_BASE: fake.state.baseUrl,
-    GOOGLE_CLIENT_ID: '',
-    GOOGLE_CLIENT_SECRET: '',
   },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
@@ -174,20 +172,6 @@ try {
     (await page.getByText('GitHub sign-in is not configured').count()) === 0,
     'GitHub mode should recognize the page-configured Client ID',
   );
-  const unconfiguredChrome = page.getByRole('button', { name: 'Continue with Chrome' });
-  await unconfiguredChrome.waitFor();
-  assert(
-    await unconfiguredChrome.isDisabled(),
-    'Chrome sign-in must remain visible but disabled when Google is not configured',
-  );
-  await page.getByText(/Desktop app/).waitFor();
-  await page.getByText(/GOOGLE_CLIENT_ID/).waitFor();
-  assert(
-    (await page.getByRole('link', { name: 'Open Google Cloud Console' }).count()) === 1,
-    'the Chrome setup hint must link to Google Cloud Console',
-  );
-  await page.screenshot({ path: path.join(assetsDir, 'login-chrome-unconfigured.png') });
-
   await githubButton.click();
   const deviceFlow = page.locator('.device-flow');
   await deviceFlow.waitFor({ timeout: 15_000 });
@@ -264,7 +248,7 @@ try {
   assert(pageErrors.length === 0, `browser reported errors: ${pageErrors.join(' | ')}`);
 
   console.log(
-    'GitHub login UI smoke passed: first-run setup form, Client ID validation, auth-config.json persistence, immediate GitHub entry, disabled Chrome entry with setup hint, one-time code, external verification link, pending polls, session cookie, reload persistence, logout, no token persisted.',
+    'GitHub login UI smoke passed: first-run setup form, Client ID validation, auth-config.json persistence, immediate GitHub entry, one-time code, external verification link, pending polls, session cookie, reload persistence, logout, no token persisted.',
   );
 } catch (error) {
   console.error(error instanceof Error ? (error.stack ?? error.message) : String(error));

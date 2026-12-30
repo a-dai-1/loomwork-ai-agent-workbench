@@ -2,6 +2,7 @@
 
 > 日期：2026-12-30  
 > 验收基线：[产品方案与验收规范](./01-product-spec.md)、[工程规范](./02-engineering-standards.md)、[AI 工作台可执行方案](./03-ai-workbench-plan.md)  
+> 后续更新（2026-12-30）：Chrome / Google 登录已按最新要求完整移除，见第 18 节；此前各节中涉及该功能及其测试的内容仅作为当时的历史验收记录保留。
 > 结论：v0.1.0 初始范围内的 P0/P1/P2 需求已实现并通过自动化与浏览器冒烟验证；随后完成 Electron 桌面迁移与参考项目交互对齐，并通过真实 Electron 冒烟。此前已完成外观与通用设置（亮色/暗色主题、CN/EN、通用字号）以及界面修订：移除顶栏语言切换与悬浮设置按钮、将通用设置入口迁移至侧栏“知识库”下方的独立“设置”行、统一优化模型与推理强度等下拉框，并移除内置技能种子。**API 连接器首版**已落地通用 OpenAPI/Swagger 文档导入、加密凭据、连接测试、读写能力开关、审批前字段预览、审批绑定与写前复核、写后回读验证、变更审计和 24 小时限时回档；已通过类型检查、**81 项默认通过测试**、构建与浏览器/Electron 冒烟，并使用本机真实 myBlog 后端完成了读取、审批更新、验证、回档与清理的真实联调。联调同时发现 myBlog 自身 `POST /api/blog/create` 因 `posts.postsId` 无默认值返回 HTTP 500，已作为外部缺陷如实记录，未修改 myBlog 源码、表结构或既有文章。**内置 MCP 与连接器整改已完成用户提出的四项问题**：API 连接器四步新手引导只在首次空列表进入时自动展示一次，已展示状态保存在本机；连接器改为按连接器分标签页展示；变更审计只跟随当前标签页过滤，已删除连接器的审计保留在归档标签页；内置 MCP 的 17 个工具支持逐个设置是否需要审批，只读查看类默认免审批、写入/删除/网络请求等默认需审批，覆盖值按用户保存。**界面调整**：侧栏底部的模型、MCP 服务、技能、API 连接器、知识库与“设置”六个配置入口均改为在右侧内容区以页面展示，不再打开弹窗；聊天主区在页面上方被替换，侧栏保持可见并标记当前页，页头提供侧栏开关、返回箭头和标题，页脚提供“返回对话”与原有操作。MCP/技能/连接器的表单与新手引导留在所属设置页内，工具审批、删除与回档确认仍保留弹窗。**加载问题排查与超时加固**：确认当前 GitHub 登录等待来自 `github.com:443` 不可达（约 15 秒超时后提示网络原因）；同时修复模型请求/流无空闲超时与普通本地 API 无默认超时的问题，模型 60 秒无数据或本地 API 60 秒无响应会结束 loading 并给出本地化错误。**Chrome / Google 登录**：在 GitHub Device Flow 之外新增 **使用 Chrome 登录 / Continue with Chrome**；采用 Google OAuth 2.0 Authorization Code + PKCE，系统 Chrome 打开授权页，经本机 loopback 回调与原始页面轮询自动登录；Web 与 Electron 冒烟均已通过，真实 Google 登录需要部署者配置自己的 Desktop OAuth Client ID。**Agent 长任务**：单次运行步数上限由 8 提升至 80，工具结果与时间线预览上限均提升 10 倍；模型因输出长度停止时自动续写，工具结果截断时附带总量与续取说明，达到步数上限时保留已生成内容与工具步骤并提示可继续，不再丢弃中间结果。知识库实际功能、签名安装包、企业策略/RBAC 与团队网关仍按文档明确为后续范围。GitHub OAuth App `LoomWork Local` 已在本机创建，公开 Client ID 已写入被忽略的 `.env`，应用内嵌服务向真实 GitHub 发起 Device Flow 已返回成功；真实 GitHub 账号的最终授权与登录后状态仍待用户完成。
 
 ## 1. 自动化验证结果
@@ -597,3 +598,28 @@ Electron 冒烟截图：
 | --- | --- | --- |
 | `LoomWork-0.1.0-win-x64-setup.exe` | 126,798,261 字节（120.9 MiB） | `44AC25DE5D61705C171DBFEF4442A827F36B125CEB88CE7233C0759917480488` |
 | `LoomWork-0.1.0-win-x64.zip` | 161,078,230 字节（153.6 MiB） | `D87B86DF5B6BB8AA536881AB798C34C226DA213EF43149D0F345F66D00564674` |
+
+## 18. 移除 Chrome / Google 登录（新增，Unreleased）
+
+> 日期：2026-12-30
+>
+> 实现与清理位置：`src/server/auth/google.ts`（删除）、`src/server/config.ts`、`src/server/services.ts`、`src/server/app.ts`、`src/server/auth/user-store.ts`、`src/server/storage/paths.ts`、`src/server/routes/auth.ts`、`src/server/index.ts`、`src/shared/types.ts`、`src/electron/main.ts`、`src/electron/security-policy.ts`、`src/client/pages/LoginPage.tsx`、`src/client/styles/login.css`、`src/client/locales/zh-CN.ts`、`src/client/locales/en-US.ts`、`.env.example`、`package.json`、`tests/helpers/test-app.ts`、`tests/integration/auth.test.ts`、`tests/integration/github-setup.test.ts`、`tests/unit/security-boundaries.test.ts`、`scripts/github-login-smoke.mjs`、`scripts/electron-github-smoke.mjs`；删除 `tests/integration/google-auth.test.ts`、`tests/helpers/fake-google.ts`、`scripts/google-login-smoke.mjs`、`scripts/electron-google-smoke.mjs`、`scripts/fake-google-upstream.mjs` 及 5 张 Google/Chrome 登录截图；同步两份 README、CHANGELOG、SECURITY、CONTRIBUTING、ROADMAP、英文 OVERVIEW、产品规范、工程规范和 ADR-0006。
+
+### 18.1 移除范围
+
+- 服务端：删除 Google OAuth 服务、`/api/auth/google/start`、`/api/auth/google/callback`、`/api/auth/google/poll` 路由与回调 HTML；移除 `GoogleOAuthConfig`、`GoogleOAuthService`、`services.google`、`AuthConfig.googleEnabled`、`GoogleLoginStart`/`GoogleLoginPollResult`、`upsertGoogle`、`google-*` 存储键支持与 Google 头像 CSP 来源；移除 `GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`、`GOOGLE_AUTH_BASE`、`GOOGLE_TOKEN_BASE`、`GOOGLE_USERINFO_BASE`、`GOOGLE_LOGIN_WAIT_TIMEOUT_MS` 的读取逻辑。
+- Electron：删除 Google 授权 URL 白名单、系统 Chrome 查找/启动逻辑、`LOOMWORK_CHROME_PATH`、Chrome 启动记录冒烟钩子及相关 `spawn`/`existsSync` 导入；`setWindowOpenHandler` 现在统一把 http(s) 外链交给系统默认浏览器，`will-navigate` 仍阻止跨源导航，preload 与权限白名单不变。
+- 客户端：登录页在非预览模式下只保留 GitHub 登录/首次 Client ID 配置表单；删除 Chrome 按钮、禁用提示、等待面板、超时处理、轮询、Chrome 图标、分隔线、对应状态与样式，以及 `chrome*`/`google*`/`or` 登录文案和 `GOOGLE_NOT_CONFIGURED` 错误码。zh-CN 与 en-US 同步。
+- 配置、脚本与测试：`.env.example` 删除全部 Google 变量；`package.json` 删除 `test:google-ui` 与 `test:electron:google`；删除 Google 登录的集成测试、假上游辅助、浏览器/Electron 冒烟脚本与假上游脚本；`test:github-ui` 与 `test:electron:github` 移除“Chrome 入口禁用/提示”的断言和 `GOOGLE_*` 测试环境变量，其余 GitHub 冒烟覆盖保留。
+- 数据：不会删除磁盘上已有的 `google-*` 用户数据；未过期的 Google 会话也没有被显式吊销，但已无法发起新的 Google 登录。需要时由用户自行备份或清理这些数据。
+- 文档：移除 README 的 Chrome / Google 登录步骤并重排章节；更新配置表、截图链接、测试命令和测试矩阵；产品规范升级为 **0.1.7**；工程规范删除 Google OAuth 章节并重排 4.x；ADR-0006 标记为 **Superseded**；CHANGELOG 新增 `Removed`。第 1–17 节涉及该功能的内容保留为历史记录。
+
+### 18.2 验证结果
+
+- `npm run check` 通过（退出码 0）：typecheck、lint、format:check、Vitest、Web/服务端构建、Electron 构建与 `verify:dist`。默认测试为 **18 个测试文件、80 项：79 项通过，1 项真实 myBlog 联调用例默认跳过**（删除 `google-auth.test.ts` 的 4 项和 Google 授权源白名单 1 项后，文件数 19→18、测试数 85→80）。
+- `npm run test:github-ui` 通过：移除后登录页只显示 GitHub 与本地预览；首次配置表单、Client ID 校验、`auth-config.json` 写入、GitHub 登录入口、Device Flow、Cookie、刷新、登出与无令牌落盘均正常；`docs/assets/github-setup.png` 已更新为不含 Chrome 入口的当前界面。
+- `grep` 检查 `src`、`tests`、`scripts`、`package.json`：无 `GoogleOAuth*`、`GoogleLogin*`、`googleEnabled`、`GOOGLE_*`、`isAllowedGoogleAuthUrl`、`ChromeMark`、`google-auth`、`fake-google`、`google-login`、`test:google-ui`、`test:electron:google` 等残留；剩余的 Chrome / Chromium 字样仅出现在浏览器冒烟测试的浏览器可执行文件查找与“无头 Chrome”说明中，与登录功能无关。
+- `npm audit --registry=https://registry.npmjs.org/`：0 个漏洞。
+- 重新执行 `npm run dist:win` 成功并更新桌面副本（均为 Medium 完整性）：`LoomWork-0.1.0-win-x64-setup.exe` 为 126,790,008 字节，SHA-256 `2EC619255B0477E7E6F1C4D8AC408BB2009C29C024885DC8A51D68301C271076`；`LoomWork-0.1.0-win-x64.zip` 为 161,067,795 字节，SHA-256 `58DAACC61F4EAB2EC0C37DD7D14514BF9E530EE74F45868F5630A84410D1ABA0`。
+- 新打包应用在隔离 Electron `--user-data-dir` 下启动通过：登录页未出现任何 Chrome/Google 按钮或文案；GitHub 首次配置表单、空提交校验、保存到 `auth-config.json` 后 GitHub 登录入口立即可用，`isPackaged=true` 且无渲染错误。用户正在运行的安装版未被打断。
+- 标准 Electron 冒烟未重跑：本机已有安装版 LoomWork 正在运行并占用单实例锁/用户数据目录；本轮以浏览器 GitHub 登录页冒烟与隔离用户目录的打包 Electron 冒烟验证，移除的正是旧 Chrome/Google 登录分支。

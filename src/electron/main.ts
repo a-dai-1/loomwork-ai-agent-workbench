@@ -1,12 +1,10 @@
 import 'dotenv/config';
-import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { Server } from 'node:http';
 import { app, BrowserWindow, Menu, session, shell } from 'electron';
 import { createApp, type LoomWorkApp } from '../server/app';
 import { loadConfig } from '../server/config';
-import { isAllowedGoogleAuthUrl, isAllowedRendererPermission } from './security-policy';
+import { isAllowedRendererPermission } from './security-policy';
 
 let mainWindow: BrowserWindow | null = null;
 let localInstance: LoomWorkApp | null = null;
@@ -27,10 +25,6 @@ function openExternal(value: string): void {
   if (isExternalHttpUrl(value)) void shell.openExternal(value);
 }
 
-function isGoogleAuthUrl(value: string): boolean {
-  return isAllowedGoogleAuthUrl(value, process.env.GOOGLE_AUTH_BASE);
-}
-
 function configureRendererPermissions(): void {
   const ses = session.defaultSession;
   ses.setPermissionRequestHandler((_webContents, permission, callback, details) => {
@@ -39,68 +33,6 @@ function configureRendererPermissions(): void {
   ses.setPermissionCheckHandler((_webContents, permission, requestingOrigin) => {
     return isAllowedRendererPermission(permission, requestingOrigin, lastAppUrl);
   });
-}
-
-let chromeOpenerOverride: ((url: string) => void) | null = null;
-if (process.env.LOOMWORK_SMOKE_TEST === '1') {
-  (
-    globalThis as {
-      __loomworkSetChromeOpener?: (opener: ((url: string) => void) | null) => void;
-    }
-  ).__loomworkSetChromeOpener = (opener) => {
-    chromeOpenerOverride = opener;
-  };
-}
-
-function chromeCandidates(): string[] {
-  const env = process.env.LOOMWORK_CHROME_PATH?.trim();
-  if (process.platform === 'win32') {
-    return [
-      ...(env ? [env] : []),
-      path.join(
-        process.env.ProgramFiles ?? 'C:\\Program Files',
-        'Google\\Chrome\\Application\\chrome.exe',
-      ),
-      path.join(
-        process.env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)',
-        'Google\\Chrome\\Application\\chrome.exe',
-      ),
-      path.join(process.env.LOCALAPPDATA ?? '', 'Google\\Chrome\\Application\\chrome.exe'),
-    ];
-  }
-  if (process.platform === 'darwin') {
-    return [...(env ? [env] : []), '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'];
-  }
-  return [
-    ...(env ? [env] : []),
-    '/usr/bin/google-chrome',
-    '/usr/bin/google-chrome-stable',
-    '/usr/bin/chromium',
-    '/usr/bin/chromium-browser',
-  ];
-}
-
-/** Google/Chrome sign-in prefers a real Chrome install; other links keep the default browser. */
-function openChrome(value: string): void {
-  if (!isExternalHttpUrl(value)) return;
-  if (chromeOpenerOverride) {
-    chromeOpenerOverride(value);
-    return;
-  }
-  const executable = chromeCandidates().find((candidate) => candidate && existsSync(candidate));
-  if (executable) {
-    try {
-      const child = spawn(executable, [value], { detached: true, stdio: 'ignore' });
-      child.on('error', () => {
-        void shell.openExternal(value);
-      });
-      child.unref();
-      return;
-    } catch {
-      // Fall through to the system default browser.
-    }
-  }
-  void shell.openExternal(value);
 }
 
 /**
@@ -165,8 +97,7 @@ async function createMainWindow(appUrl: string): Promise<void> {
 
   window.once('ready-to-show', () => window.show());
   window.webContents.setWindowOpenHandler(({ url }) => {
-    if (isGoogleAuthUrl(url)) openChrome(url);
-    else openExternal(url);
+    openExternal(url);
     return { action: 'deny' };
   });
   window.webContents.on('will-navigate', (event, url) => {

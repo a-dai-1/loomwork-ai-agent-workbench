@@ -1,7 +1,7 @@
 import type { ConnectorActionPreview } from './connectors';
 
 export type Locale = 'zh-CN' | 'en-US';
-export type AuthProvider = 'github' | 'google' | 'demo';
+export type AuthProvider = 'github' | 'demo';
 
 export interface PublicUser {
   id: string;
@@ -19,7 +19,6 @@ export interface DemoProfile {
 
 export interface AuthConfig {
   githubEnabled: boolean;
-  googleEnabled: boolean;
   demoEnabled: boolean;
   demoProfiles: DemoProfile[];
 }
@@ -37,22 +36,6 @@ export type DeviceFlowPollResult =
   | { status: 'slow_down'; interval: number }
   | { status: 'expired' }
   | { status: 'denied' }
-  | { status: 'authenticated'; user: PublicUser; authConfig: AuthConfig };
-
-export interface GoogleLoginStart {
-  flowId: string;
-  authUrl: string;
-  expiresIn: number;
-  interval: number;
-  /** How long the original page waits for the system-browser authorization. */
-  waitTimeoutMs: number;
-}
-
-export type GoogleLoginPollResult =
-  | { status: 'pending' }
-  | { status: 'denied' }
-  | { status: 'expired' }
-  | { status: 'error' }
   | { status: 'authenticated'; user: PublicUser; authConfig: AuthConfig };
 
 export interface ModelProviderView {

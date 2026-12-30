@@ -1,11 +1,11 @@
 # LoomWork 产品方案与验收规范
 
-> 文档版本：0.1.6（安全基线升级与 HTTP / Electron 边界加固；v0.1 功能基线延续）  
+> 文档版本：0.1.7（移除 Chrome / Google 登录；v0.1 功能基线延续）
 > 日期：2026-12-30  
 > 状态：已批准，按本文验收  
 > 关联文档：[工程规范](./02-engineering-standards.md)、[AI 工作台可执行方案](./03-ai-workbench-plan.md)
 
-> 修订说明：v0.1 初始 Web 基线完成验收后，用户要求迁移为 Electron 桌面应用并对齐参考项目的布局与交互（0.1.1）；随后新增“显示与通用设置”（0.1.2）；0.1.3 移除顶栏语言切换，将设置入口移至侧栏“知识库”下方的独立“设置”行，并统一优化模型、推理强度与默认模型下拉框；0.1.4 移除内置技能种子，新用户技能列表为空；0.1.5 新增 Chrome / Google 登录方式（Google OAuth 2.0 Authorization Code + PKCE，系统 Chrome 授权），并保留 GitHub Device Flow；0.1.6 升级 Electron 45 与安全相关依赖，并加固 HTTP 目标校验、Electron 权限和 Google 授权源边界。本修订不改变 MCP、内部提示词策略、知识库占位与本地持久化要求。架构决策见 [ADR-0005](../adr/0005-electron-desktop-shell.md) 与 [ADR-0006](../adr/0006-google-oauth-chrome-login.md)。
+> 修订说明：v0.1 初始 Web 基线完成验收后，用户要求迁移为 Electron 桌面应用并对齐参考项目的布局与交互（0.1.1）；随后新增“显示与通用设置”（0.1.2）；0.1.3 移除顶栏语言切换，将设置入口移至侧栏“知识库”下方的独立“设置”行，并统一优化模型、推理强度与默认模型下拉框；0.1.4 移除内置技能种子，新用户技能列表为空；0.1.5 曾新增 Chrome / Google 登录方式；0.1.6 升级 Electron 45 与安全相关依赖，并加固 HTTP 目标校验、Electron 权限和 Google 授权源边界；0.1.7 按最新要求移除 Chrome / Google 登录、服务端与 Electron 相关代码、配置和测试，仅保留 GitHub Device Flow 与本地预览模式，并支持在登录页填写公开 GitHub Client ID（写入 `auth-config.json`）。本修订不改变 MCP、内部提示词策略、知识库占位与本地持久化要求。架构决策见 [ADR-0005](../adr/0005-electron-desktop-shell.md) 与已标记 Superseded 的 [ADR-0006](../adr/0006-google-oauth-chrome-login.md)。
 
 ## 1. 背景与定位
 
@@ -23,13 +23,13 @@
 
 ### 1.2 产品定位
 
-**LoomWork** 是一个本地优先、开源、可自托管的 AI 工作台。v0.1 交付可信的 Agent 基座，并以 Electron 桌面应用呈现：用户用自己的 GitHub 或 Google 身份进入各自隔离的本地工作区，自带任意 OpenAI 兼容模型，连接 MCP 工具，按需加载技能，并在明确的审批边界下让模型真正执行任务。桌面壳内嵌本地服务，浏览器模式同时保留。
+**LoomWork** 是一个本地优先、开源、可自托管的 AI 工作台。v0.1 交付可信的 Agent 基座，并以 Electron 桌面应用呈现：用户用自己的 GitHub 身份进入各自隔离的本地工作区，自带任意 OpenAI 兼容模型，连接 MCP 工具，按需加载技能，并在明确的审批边界下让模型真正执行任务。桌面壳内嵌本地服务，浏览器模式同时保留。
 
 中文名：**织流**。品牌语：**把企业系统织进自然语言工作流**。
 
 ### 1.3 目标
 
-1. 以 GitHub 或 Chrome / Google 登录建立清晰、可迁移的用户身份与本地数据边界。
+1. 以 GitHub Device Flow 登录建立清晰、可迁移的用户身份与本地数据边界。
 2. 交付一个可用的 Agent：流式对话、工具调用、审批、技能按需加载、会话持久化。
 3. 保留并开源化改造：模型设置、MCP 服务、MCP 提示词（内部化）、技能、知识库入口。
 4. 所有需要持久化的数据只落在本地 JSON 文件或浏览器 IndexedDB，不引入数据库、不搭建云端后端、不接入遥测。
@@ -57,13 +57,13 @@
 
 ### 2.2 核心旅程
 
-1. **首次进入**：打开应用 → 仅看到登录页 → 选择 GitHub 登录（Device Flow）、Chrome / Google 登录（系统 Chrome 中的 Google 授权）或显式启用的本地预览模式 → 进入自己的工作区。
+1. **首次进入**：打开应用 → 仅看到登录页 → 配置 GitHub Client ID（如尚未配置）并选择 GitHub 登录（Device Flow），或使用显式启用的本地预览模式 → 进入自己的工作区。
 2. **连接模型**：点击侧栏底部“Models” → 在右侧模型设置页中选择预设或填写 OpenAI 兼容服务 → 测试连接 → 保存为默认模型。
 3. **开始对话**：在聊天主区输入任务 → 流式输出 → 若模型需要工具，页面显示审批卡片 → 用户批准/拒绝 → Agent 继续并保存会话。
 4. **连接工具**：点击侧栏底部“MCP servers” → 添加 stdio / Streamable HTTP / SSE 服务 → 测试并启用 → 查看工具目录 → 在对话中调用。
 5. **管理技能**：点击侧栏底部“Skills” → 启用/编辑/导入/导出 → 模型按需加载技能正文。
 6. **查看知识库入口**：点击侧栏底部“Knowledge” → 明确看到“开发中”与规划，不出现可用的假功能。
-7. **切换用户**：退出登录 → 数据连接关闭 → 另一 GitHub 或 Google 账号登录 → 看到独立工作区，无法访问前一用户数据。
+7. **切换用户**：退出登录 → 数据连接关闭 → 另一 GitHub 账号登录 → 看到独立工作区，无法访问前一用户数据。
 
 ## 3. 功能需求与验收标准
 
@@ -74,14 +74,13 @@
 | ID | 优先级 | 需求 | 验收标准 |
 | --- | --- | --- | --- |
 | AUTH-01 | P0 | GitHub 登录 | 使用 OAuth 2.0 Device Flow；本地服务保存 `device_code`，浏览器只拿到 `flowId/user_code/verification_uri`；GitHub access token 仅用于换取用户资料，不返回前端、不落盘。未配置 Client ID 时，登录页允许填写公开 Client ID，写入 `<dataDir>/auth-config.json` 后立即生效；非空 `GITHUB_CLIENT_ID` 环境变量或 `.env` 优先。 |
-| AUTH-02 | P0 | 用户区分 | 以不可变外部标识作为用户主键：GitHub 使用数字 ID（`github:<id>`、`users/gh-{id}/`），Google 使用 `sub`（`google:<sub>`、`users/google-{sub}/`）；用户名/邮箱/头像可更新，不改数据归属。 |
+| AUTH-02 | P0 | 用户区分 | 以不可变外部标识作为用户主键：GitHub 使用数字 ID（`github:<id>`、`users/gh-{id}/`）；用户名/邮箱/头像可更新，不改数据归属。 |
 | AUTH-03 | P0 | 强制登录 | 未认证访问任何 `/api/*` 用户接口（除 auth config、start、poll、demo 登录、health）返回 401；前端未登录只显示登录页。 |
 | AUTH-04 | P0 | 会话安全 | 会话令牌为高熵随机值，仅以 SHA-256 摘要存入本地 `sessions.json`；Cookie 为 `HttpOnly`、`SameSite=Lax`、限定 Path；过期会话被拒绝并清理。 |
 | AUTH-05 | P0 | 登出与并发会话 | 登出删除当前会话记录与 Cookie；同一用户的多个有效会话互不影响，服务关闭时释放全部 MCP 连接。 |
-| AUTH-06 | P1 | 本地预览模式 | 仅当显式设置 `WORKLOOM_AUTH_MODE=demo` 时启用，提供两个本地演示档案；预览模式禁用 GitHub 与 Google 登录；生产默认使用 GitHub/Google，未配置 Client ID 时给出配置指引，不回退到 demo。 |
+| AUTH-06 | P1 | 本地预览模式 | 仅当显式设置 `WORKLOOM_AUTH_MODE=demo` 时启用，提供两个本地演示档案；预览模式禁用 GitHub 登录；生产默认使用 GitHub Device Flow，未配置 Client ID 时登录页显示配置表单，不回退到 demo。 |
 | AUTH-07 | P0 | 数据隔离 | 所有会话、模型、MCP、技能、会话消息读写都以服务端解析出的当前用户命名空间为根；客户端传入的用户 ID、目录名一律不信任。测试覆盖 A 用户无法读写 B 用户资源。 |
-| AUTH-08 | P1 | 隐私最小化 | GitHub 不请求邮箱权限（scope 仅 `read:user`）；Google 仅请求 `openid email profile`（用于登录标识与显示资料，不请求离线访问/refresh token）；GitHub 与 Google access token 均不返回前端、不持久化；不记录任何令牌或 API Key。 |
-| AUTH-09 | P1 | Chrome / Google 登录 | 非 demo 模式登录页始终显示 **使用 Chrome 登录 / Continue with Chrome**，与 GitHub 并存；配置 `GOOGLE_CLIENT_ID` 后按钮可用，未配置时按钮禁用并在下方提示到 Google Cloud Console 创建 Desktop app OAuth 客户端、将 Client ID 写入 `.env` 的 `GOOGLE_CLIENT_ID`（可选 `GOOGLE_CLIENT_SECRET`）并重启，同时提供 Google Cloud Console 凭据页链接。采用 OAuth 2.0 Authorization Code + PKCE（S256）与单次 state；桌面版优先用系统 Chrome 打开 Google 授权页（找不到时回退默认浏览器），授权后由本机 loopback 回调与原始 LoomWork 页面轮询完成登录。等待授权默认最多 120 秒（`GOOGLE_LOGIN_WAIT_TIMEOUT_MS` 可调），超时后自动关闭等待面板、恢复登录按钮并提示检查网络/VPN/代理。回调页不设置会话 Cookie、不接收 access token；`GOOGLE_CLIENT_SECRET` 可选且仅从本机环境读取，不出现在授权 URL、API 响应或用户数据。登录失败（取消、超时、过期、上游/网络失败、无效 state）不创建会话并给出明确提示。 |
+| AUTH-08 | P1 | 隐私最小化 | GitHub 不请求邮箱权限（scope 仅 `read:user`）；GitHub access token 不返回前端、不持久化；不记录任何令牌或 API Key。 |
 
 ### 3.2 模型设置与对话
 
@@ -163,7 +162,7 @@
 | --- | --- | --- | --- |
 | DATA-01 | P0 | 本地 JSON | 服务端所有持久化数据为本地 JSON 文件，写入采用“临时文件 + 原子替换”；读取缺失文件使用默认值，损坏文件返回明确错误而非悄悄覆盖。 |
 | DATA-02 | P1 | IndexedDB | 客户端仅将界面偏好（语言、主题、通用字号、推理开关/强度等）存入 IndexedDB；不使用 localStorage 存储业务或偏好数据。 |
-| DATA-03 | P0 | 无外部存储 | 无数据库、无远程服务端存储、无遥测、无第三方统计脚本；唯一外部数据流为用户主动触发的 GitHub / Google OAuth、模型 API 与用户配置的 MCP 服务。 |
+| DATA-03 | P0 | 无外部存储 | 无数据库、无远程服务端存储、无遥测、无第三方统计脚本；唯一外部数据流为用户主动触发的 GitHub OAuth、模型 API 与用户配置的 MCP 服务。 |
 | OSS-01 | P0 | 许可证 | 根目录包含完整 Apache-2.0 LICENSE，`package.json` 声明一致。 |
 | OSS-02 | P0 | 文档 | 英文与中文 README、英文项目概览；中文产品方案、工程规范、AI 工作台方案与架构决策记录；更新日志、路线图。 |
 | OSS-03 | P0 | 社区健康文件 | CONTRIBUTING、CODE_OF_CONDUCT、SECURITY、Issue 模板、PR 模板、GitHub Actions CI。 |
@@ -202,7 +201,7 @@
 
 ### 4.2 关键界面状态
 
-- **登录页**：品牌叙事 + 登录方式。始终以“或 / or”分隔展示 GitHub 与 Chrome 两个入口：GitHub 配置后显示 **使用 GitHub 继续**；未配置时显示 GitHub Client ID 配置表单（输入框、保存按钮、创建 OAuth App 链接与校验提示），保存后以原子方式写入 `<dataDir>/auth-config.json` 并立即切换为 GitHub 登录入口（非空 `GITHUB_CLIENT_ID` 环境变量或 `.env` 优先，已配置后表单不再显示）；Chrome 始终显示 **使用 Chrome 登录**，配置 Google 后可用，未配置时为禁用状态并在按钮下方以提示框说明如何到 Google Cloud Console 获取 `GOOGLE_CLIENT_ID`（Desktop app）、写入 `.env` 并重启，提示框内含凭据页链接。GitHub Device Flow 激活时显示一次性代码、验证链接、复制按钮、轮询状态与取消；Chrome / Google 登录激活时显示“在 Chrome 中完成 Google 登录”等待面板、在 Chrome 中重新打开登录页的链接、轮询状态、最多等待秒数提示与取消；等待超过配置时限后自动结束并显示超时提示。本地预览模式下只显示演示档案。顶栏不显示语言切换，登录页不提供外观设置入口；语言按浏览器首选语言初始化，登录后可在侧栏设置中调整。
+- **登录页**：品牌叙事 + 登录方式。仅保留 GitHub 与本地预览两种方式（Chrome / Google 登录已移除）：GitHub 配置后显示 **使用 GitHub 继续**；未配置时显示 GitHub Client ID 配置表单（输入框、保存按钮、创建 OAuth App 链接与校验提示），保存后以原子方式写入 `<dataDir>/auth-config.json` 并立即切换为 GitHub 登录入口（非空 `GITHUB_CLIENT_ID` 环境变量或 `.env` 优先，已配置后表单不再显示）。GitHub Device Flow 激活时显示一次性代码、验证链接、复制按钮、轮询状态与取消。本地预览模式下只显示演示档案。顶栏不显示语言切换，登录页不提供外观设置入口；语言按浏览器首选语言初始化，登录后可在侧栏设置中调整。
 - **对话页**：无模型时显示配置引导并禁用发送；空会话显示圆形渐变图标、“Hi, I'm LoomWork”、欢迎语与三条可点击发送的胶囊建议；运行时显示红色停止按钮；工具调用有等待审批 / 运行中 / 成功 / 拒绝 / 失败状态；桌面端可收起会话栏，移动端可打开抽屉。
 - **设置页公共行为**：点击侧栏配置入口后，右侧聊天视图（顶栏、消息区、输入区）被对应设置页替换；侧栏仍可新建或选择会话以返回对话。页面头部包含侧栏开关、返回箭头和当前标题；点击“返回对话”或页头返回（列表视图）回到对话。MCP/技能/连接器的新建或编辑表单，以及连接器新手引导，都在同一设置页内切换视图，页头返回或页脚“取消/跳过”回到文件列表。页脚固定在内容区底部，内容区独立滚动。移动端选择入口后自动关闭侧栏抽屉，页头侧栏开关可再次打开。
 - **模型设置页**：单一活动配置表单；预设按钮、Base URL、只写 API Key、多行模型列表、默认模型、测试连接结果与保存；无服务时直接显示空表单；保存成功后回到对话。
@@ -222,8 +221,8 @@
 
 | 维度 | 要求 |
 | --- | --- |
-| 安全 | 本地服务默认仅绑定 `127.0.0.1`；桌面壳内嵌服务绑定随机回环端口；Cookie 会话；Origin/Host 校验；JSON 体积上限 1 MB；安全响应头；密钥不回传；外部 MCP 工具默认审批、内置 MCP 逐工具审批、连接器写操作始终审批；错误脱敏；Electron 启用沙箱、上下文隔离、无 Node 集成与最小 preload；HTTP 请求与连接器校验规范化主机名和 DNS 全部解析结果；Electron 权限默认拒绝（仅允许受信任源写入剪贴板），Google 授权页仅允许官方或显式配置的源。 |
-| 隐私 | 无遥测；不保存 GitHub 或 Google access token；GitHub 不请求邮箱，Google 仅请求 `openid email profile` 用于登录与显示资料、不请求离线访问；模型与 MCP 仅由用户配置触发；本地明文数据路径在文档与界面明示。 |
+| 安全 | 本地服务默认仅绑定 `127.0.0.1`；桌面壳内嵌服务绑定随机回环端口；Cookie 会话；Origin/Host 校验；JSON 体积上限 1 MB；安全响应头；密钥不回传；外部 MCP 工具默认审批、内置 MCP 逐工具审批、连接器写操作始终审批；错误脱敏；Electron 启用沙箱、上下文隔离、无 Node 集成与最小 preload；HTTP 请求与连接器校验规范化主机名和 DNS 全部解析结果；Electron 权限默认拒绝（仅允许受信任源写入剪贴板）。 |
+| 隐私 | 无遥测；不保存 GitHub access token；GitHub 不请求邮箱；模型与 MCP 仅由用户配置触发；本地明文数据路径在文档与界面明示。 |
 | 性能 | 本地 API（非模型/网络）P95 响应 < 300 ms；会话列表 100 条内流畅渲染；首屏构建产物启用代码分割；流式文本及时刷新。 |
 | 兼容 | Node.js ≥ 22.12；Electron 45 桌面应用（Windows / macOS / Linux 从源码运行）；浏览器模式支持最新两个稳定版本的 Chrome / Edge / Firefox / Safari；桌面优先，移动端可用。 |
 | 可靠性 | JSON 写入原子替换；MCP 连接/列表/调用超时与关闭时限；模型请求 60 秒无数据空闲超时；连接器/内置 HTTP 超时；普通本地 API 60 秒超时；出错不破坏已保存历史；服务器优雅退出。 |
@@ -239,7 +238,7 @@
 - `npm run test:ui` 覆盖顶栏无语言切换、无悬浮设置按钮、侧栏“知识库”下方“设置”行的图标/文字/分隔线、三个自绘下拉框、暗色/亮色主题、CN/EN 语言切换、字号预设与自定义输入（含非法输入不生效）、刷新后的持久化及亮色主题下的消息/工具显示；`tests/unit/preferences.test.ts` 校验字号预设与归一化规则。
 - 使用本地预览模式完成一次手工端到端验证：登录 → 两用户隔离 → 模型配置/测试 → 对话流式输出 → MCP 真实工具调用与审批 → 技能加载 → 知识库占位 → 侧栏设置入口 → 语言切换 → 刷新持久化。
 - 在图形环境完成 Electron 桌面冒烟（`npm run test:electron`）：内嵌服务、preload 桥、桌面登录页与聊天壳。
-- GitHub Device Flow 与 Chrome / Google OAuth 均通过可控的假上游完成自动化端到端测试，覆盖协议/PKCE、本地会话、浏览器登录页与 Electron 桌面登录/外链处理；真实 GitHub 与 Google Client ID 由部署者提供，不在仓库内包含。
+- GitHub Device Flow（含登录页首次填写公开 Client ID）通过可控的假上游完成自动化端到端测试，覆盖协议、本地会话、浏览器登录页与 Electron 桌面登录/外链处理；Chrome / Google 登录已移除。真实 GitHub Client ID 由部署者提供，不在仓库内包含。
 - README、LICENSE、SECURITY、CONTRIBUTING、CI 与 AI 工作台方案齐备。
 
 ### 6.2 明确不在 v0.1 的承诺

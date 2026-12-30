@@ -113,25 +113,6 @@ export const zhCN = {
     flowCancelled: '已取消登录。',
     flowError: 'GitHub 登录未能完成，请重试。',
     flowUnavailable: '无法连接 GitHub，请检查网络或代理后重试。',
-    or: '或',
-    chromeButton: '使用 Chrome 登录',
-    chromeStarting: '正在打开 Chrome 登录…',
-    chromeHint: '通过 Google 账号授权，在系统 Chrome 中打开登录页；完成后自动返回此处。',
-    chromeUnavailableHint:
-      '尚未配置 Google 登录。请到 Google Cloud Console 创建 OAuth 客户端 ID（Desktop app），把 Client ID 写入 .env 的 GOOGLE_CLIENT_ID 并重启 LoomWork；如客户端提供 Client Secret，也写入 GOOGLE_CLIENT_SECRET。',
-    openGoogleConsole: '打开 Google Cloud Console',
-    googleWaitingTitle: '在 Chrome 中完成 Google 登录',
-    googleWaitingBody: '已打开 Google 授权页。请在 Chrome 中登录并同意授权，本页会自动继续。',
-    openChrome: '在 Chrome 中打开登录页',
-    googleWaiting: '正在等待 Google 授权…',
-    googleWaitingTimeoutHint:
-      '最多等待 {{seconds}} 秒；如果 Chrome 中页面无法打开，请检查网络或代理后取消并重试。',
-    googleTimeout:
-      'Google 登录等待超时。如果 Chrome 中的授权页面无法打开，请检查网络或 VPN/代理后重试。',
-    googleUnavailable: '无法连接 Google 登录服务，请检查网络或代理后重试。',
-    googleDenied: 'Google 登录已取消。',
-    googleExpired: 'Google 登录请求已过期，请重新开始。',
-    googleError: 'Google 登录未能完成，请重试。',
     githubUnavailableTitle: '尚未配置 GitHub 登录',
     githubUnavailableBody:
       '填写 GitHub OAuth App 的 Client ID（需在 OAuth App 设置中开启 Device Flow）。保存后会写入本机 auth-config.json，并立即启用 GitHub 登录；无需 Client Secret。',
@@ -664,7 +645,6 @@ export const zhCN = {
     GITHUB_ALREADY_CONFIGURED: 'GitHub 登录已配置，不能在登录页重复设置。',
     GITHUB_SETUP_UNAVAILABLE: '当前模式不支持在登录页配置 GitHub 登录。',
     AUTH_CONFIG_WRITE_FAILED: '无法保存 GitHub 登录设置，请检查本机数据目录是否可写。',
-    GOOGLE_NOT_CONFIGURED: '尚未配置 Google 登录。',
     DEMO_DISABLED: '本地预览模式未开启。',
     VALIDATION_ERROR: '提交的内容不符合要求，请检查后重试。',
     UPSTREAM_UNAVAILABLE: '暂时无法连接所需的上游服务，请稍后再试。',

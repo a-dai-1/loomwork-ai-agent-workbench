@@ -116,27 +116,6 @@ export const enUS: TranslationResources = {
     flowCancelled: 'Sign-in cancelled.',
     flowError: 'GitHub sign-in could not be completed. Please try again.',
     flowUnavailable: 'Could not reach GitHub. Check your network or proxy and try again.',
-    or: 'or',
-    chromeButton: 'Continue with Chrome',
-    chromeStarting: 'Opening Chrome sign-in…',
-    chromeHint:
-      'Uses your Google account in system Chrome and returns here automatically after authorization.',
-    chromeUnavailableHint:
-      'Google sign-in is not configured yet. Create a Desktop app OAuth client ID in Google Cloud Console, add it to .env as GOOGLE_CLIENT_ID, and restart LoomWork; if your client provides a Client Secret, add it as GOOGLE_CLIENT_SECRET too.',
-    openGoogleConsole: 'Open Google Cloud Console',
-    googleWaitingTitle: 'Finish Google sign-in in Chrome',
-    googleWaitingBody:
-      'The Google authorization page is open. Sign in and approve access in Chrome; this page will continue automatically.',
-    openChrome: 'Open sign-in in Chrome',
-    googleWaiting: 'Waiting for Google authorization…',
-    googleWaitingTimeoutHint:
-      'Waiting up to {{seconds}} seconds. If the page does not open in Chrome, check your network or proxy, cancel, and try again.',
-    googleTimeout:
-      'Google sign-in timed out. If the authorization page did not open in Chrome, check your network or VPN/proxy and try again.',
-    googleUnavailable: 'Could not reach Google sign-in. Check your network or proxy and try again.',
-    googleDenied: 'Google sign-in was cancelled.',
-    googleExpired: 'This Google sign-in request expired. Start again to get a new one.',
-    googleError: 'Google sign-in could not be completed. Please try again.',
     githubUnavailableTitle: 'GitHub sign-in is not configured',
     githubUnavailableBody:
       'Enter your GitHub OAuth App Client ID (enable Device Flow in the OAuth App settings). Saving writes it to the local auth-config.json and enables GitHub sign-in immediately; no Client Secret is needed.',
@@ -693,7 +672,6 @@ export const enUS: TranslationResources = {
       'GitHub sign-in cannot be configured from the login page in this mode.',
     AUTH_CONFIG_WRITE_FAILED:
       'Could not save GitHub sign-in settings. Check that the local data directory is writable.',
-    GOOGLE_NOT_CONFIGURED: 'Google sign-in is not configured.',
     DEMO_DISABLED: 'Local preview mode is not enabled.',
     VALIDATION_ERROR: 'Some of the submitted values are invalid. Check them and try again.',
     UPSTREAM_UNAVAILABLE: 'An upstream service is temporarily unavailable. Please try again.',

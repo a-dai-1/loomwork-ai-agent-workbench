@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  isAllowedGoogleAuthUrl,
-  isAllowedRendererPermission,
-  isTrustedAppUrl,
-} from '../../src/electron/security-policy';
+import { isAllowedRendererPermission, isTrustedAppUrl } from '../../src/electron/security-policy';
 import {
   isBlockedHttpHost,
   isBlockedHttpTarget,
@@ -73,20 +69,6 @@ describe('HTTP target boundary helpers', () => {
 });
 
 describe('Electron renderer security policy', () => {
-  it('allows Google authorization only on the official origin or configured test base', () => {
-    const authPath = '/o/oauth2/v2/auth?client_id=x';
-    expect(isAllowedGoogleAuthUrl(`https://accounts.google.com${authPath}`)).toBe(true);
-    expect(isAllowedGoogleAuthUrl(`https://accounts.google.com.evil.test${authPath}`)).toBe(false);
-    expect(isAllowedGoogleAuthUrl(`https://evil.test${authPath}`)).toBe(false);
-    expect(isAllowedGoogleAuthUrl('https://accounts.google.com/other')).toBe(false);
-    expect(isAllowedGoogleAuthUrl(`http://127.0.0.1:43123${authPath}`)).toBe(false);
-    expect(
-      isAllowedGoogleAuthUrl(`http://127.0.0.1:43123${authPath}`, 'http://127.0.0.1:43123'),
-    ).toBe(true);
-    expect(isAllowedGoogleAuthUrl('javascript:alert(1)', 'http://127.0.0.1:43123')).toBe(false);
-    expect(isAllowedGoogleAuthUrl(`https://user@accounts.google.com${authPath}`)).toBe(false);
-  });
-
   it('grants only clipboard writes from the trusted app origin', () => {
     const appUrl = 'http://127.0.0.1:4567/';
     const requestingUrl = 'http://127.0.0.1:4567/chat';

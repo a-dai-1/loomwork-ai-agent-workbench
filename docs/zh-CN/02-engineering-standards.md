@@ -132,7 +132,7 @@
 ├── users.json                     # 用户资料索引（含内部 storageKey）
 ├── sessions.json                  # 会话令牌摘要
 └── users/
-    └── gh-<githubId>/             # 或 google-<sub> / demo-<profile>，由服务端生成
+    └── gh-<githubId>/             # 或 demo-<profile>，由服务端生成
         ├── providers.json         # 模型服务与当前选择（含 API Key）
         ├── mcp-servers.json       # 外部 MCP 配置（含 env/headers 密钥）与内置工具审批覆盖值
         ├── skills.json            # 技能列表
@@ -165,7 +165,6 @@
 - 模型 API Key、MCP env/headers 属于本地机密，只在本地 JSON 中明文保存，界面与 API 只返回掩码/存在标记。
 - 严禁在日志、错误响应、测试快照或前端状态中输出完整密钥。
 - GitHub access token 只存在于 Device Flow 内存流程中，用户资料获取后即丢弃。
-- Google access token 只存在于授权码交换后的内存流程中，用于一次 `openid email profile` userinfo 读取后即丢弃；不请求 refresh token，不写入会话、用户文件或日志。
 - MCP stdio 子进程环境只使用 SDK 提供的默认安全环境 + 用户配置，避免继承本地服务进程的环境密钥。
 
 ## 4. 认证与会话规范
@@ -180,14 +179,7 @@
 6. Client ID 是公开标识，不是密钥；本项目不使用 Client Secret。部署者必须在 GitHub OAuth App 中启用 Device Flow。
 7. 为便于测试，`GITHUB_OAUTH_BASE` / `GITHUB_API_BASE` 可配置；生产必须为 GitHub 官方 HTTPS 地址。
 
-### 4.2 Chrome / Google 登录（OAuth 2.0 Authorization Code + PKCE）
-
-1. `POST /api/auth/google/start`：仅在非 demo 模式且配置 `GOOGLE_CLIENT_ID` 时可用。服务端生成随机 `flowId`、单次 `state`、PKCE `code_verifier` 与 S256 `code_challenge`，保存于内存 flow 表（10 分钟 TTL、最多 100 个）；根据 `WORKLOOM_APP_ORIGIN` 或请求 Host 计算回环回调 `http://127.0.0.1:<port>/api/auth/google/callback`，返回 `flowId`、Google 授权 URL、`expiresIn`、`interval`（1 秒）与 `waitTimeoutMs`（默认 120000）。授权 URL 包含 `client_id`、`redirect_uri`、`response_type=code`、`scope=openid email profile`、`state`、`code_challenge`、`code_challenge_method=S256`、`prompt=select_account`，**不包含 client secret**。
-2. `GET /api/auth/google/callback`：验证 `state` 对应未过期且仍为 pending 的 flow，并立即消费 state。`access_denied` 标记为 denied；缺失 code 或上游失败标记为 error；成功时以 `application/x-www-form-urlencoded` 向 `{GOOGLE_TOKEN_BASE}/token` 交换 token（`code`、`client_id`、`code_verifier`、`grant_type=authorization_code`、`redirect_uri`；配置了 `GOOGLE_CLIENT_SECRET` 时附带），随后携带 Bearer access token 调用 `{GOOGLE_USERINFO_BASE}/v1/userinfo`。回调只返回静态双语结果 HTML（`no-store`），不设置会话 Cookie、不把 token 或资料放入页面。
-3. `POST /api/auth/google/poll`：校验 UUID `flowId`；pending 返回 `{status:"pending"}`；denied/error 返回对应状态并删除 flow；成功则创建/更新 Google 用户（`google:<sub>`、`google-<sub>`）、签发本地会话并设置 HttpOnly/SameSite=Lax Cookie，返回与 GitHub 相同的 `{status:"authenticated", user, authConfig}`；重放返回 `{status:"expired"}`。
-4. 上游 token/userinfo 请求设置 15 秒超时；日志只输出 HTTP 状态/错误名，不输出 token、code 或 client secret。`GOOGLE_CLIENT_SECRET` 可选，只从本机环境/`.env` 读取；`GOOGLE_AUTH_BASE` / `GOOGLE_TOKEN_BASE` / `GOOGLE_USERINFO_BASE` 仅供测试覆盖，生产必须是官方 HTTPS 端点；`GOOGLE_LOGIN_WAIT_TIMEOUT_MS`（1000–900000）控制原页面等待授权时长，默认 120000。客户端等待超时后调用停止轮询、恢复登录入口并显示超时/网络提示，不产生会话；超时与失败不得创建会话。
-
-### 4.3 会话
+### 4.2 会话
 
 - Cookie 名 `workloom_session`；值 = 32 字节随机数 base64url；HttpOnly；SameSite=Lax；Path=/；Max-Age 30 天；仅当 `WORKLOOM_COOKIE_SECURE=true` 时加 Secure（本地 HTTP 默认不加，反向代理 HTTPS 时必须开启）。
 - `sessions.json` 只存 `sha256(token)`、`userId`、时间戳。过期清理在读取会话与启动时进行。
@@ -195,26 +187,26 @@
 - 登出删除当前会话并 `Set-Cookie` 过期；不影响同用户的其他会话。
 - 服务端不信任任何请求体/查询参数中的用户标识。
 
-### 4.4 本地预览模式（Demo）
+### 4.3 本地预览模式（Demo）
 
 - 仅由 `WORKLOOM_AUTH_MODE=demo` 显式开启，启动日志输出显著警告；生产部署文档禁止启用。
 - 两个固定档案 `alex`、`maya`，分别生成 `demo:alex`、`demo:maya` 用户与独立 `demo-*` 数据目录；用于本地体验和自动化 UI 验证。
 - 公开认证配置接口明确返回 `demoEnabled`，界面显示“本地预览”标记。
 
-### 4.5 Web 安全
+### 4.4 Web 安全
 
 - 默认仅监听 `127.0.0.1`；Host 头仅允许 `localhost`、`127.0.0.1`、`::1` 及配置白名单（DNS Rebinding 防护）。
 - 状态变更请求若带 `Origin`，必须与允许来源（请求 Host 或 `WORKLOOM_APP_ORIGIN`）一致；`Sec-Fetch-Site: cross-site` 直接拒绝。
 - JSON 请求体上限 1 MB；上传不在 v0.1（Markdown 解析发生在浏览器）。
-- 响应头：`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: no-referrer`、`Cross-Origin-Opener-Policy: same-origin`、权限策略禁用不需要的设备能力；生产 HTML 带 CSP（允许自身脚本/样式、GitHub 与 `*.googleusercontent.com` 头像域、禁止内联脚本）。
+- 响应头：`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: no-referrer`、`Cross-Origin-Opener-Policy: same-origin`、权限策略禁用不需要的设备能力；生产 HTML 带 CSP（允许自身脚本/样式、GitHub 头像域、禁止内联脚本）。
 - 本地应用不会开启 CORS；开发期由 Vite 同源代理 `/api` 到本地服务。
 - 内置 `http_request` 与连接器在发起请求前必须规范化主机名（移除 FQDN 末尾点），检查已知云元数据主机名，并对字面 IP 与 DNS 全部解析结果阻止链路本地/已知元数据地址（含 IPv4-mapped IPv6）；私有与回环目标按产品设计允许，重定向保持禁用。
 
-### 4.6 Electron 桌面安全
+### 4.5 Electron 桌面安全
 
 - `BrowserWindow` 必须保持 `contextIsolation: true`、`nodeIntegration: false`、`sandbox: true`；禁止在渲染进程启用 Node、关闭沙箱或在页面中使用远程内容。
 - preload 只通过 `contextBridge` 暴露冻结的静态运行信息（`window.loomworkDesktop`）；不得暴露任意 IPC、文件系统、Shell 或命令执行桥。新增桌面能力必须走最小化、白名单化的 IPC，并记录威胁与测试。
-- `setWindowOpenHandler` 拒绝在应用内创建新窗口。普通 `http/https` 外链交给 `shell.openExternal`；仅源为 `https://accounts.google.com`（或显式配置的 `GOOGLE_AUTH_BASE` 源）、路径为 `/o/oauth2/v2/auth`、无内嵌凭据的 http(s) Google 授权 URL 才优先启动系统 Chrome（使用 `LOOMWORK_CHROME_PATH` 或标准安装路径，作为单个参数传给 `spawn`，不经过 shell），找不到 Chrome 时回退 `shell.openExternal`；其它域名/路径按普通外链处理，`will-navigate` 阻止跨源导航。仅 `LOOMWORK_SMOKE_TEST=1` 时在主进程暴露 Chrome 启动记录钩子供 Playwright 冒烟使用，不得在生产设置。
+- `setWindowOpenHandler` 拒绝在应用内创建新窗口；所有 `http/https` 外链交给 `shell.openExternal`，`will-navigate` 阻止跨源导航。
 - `session.defaultSession.setPermissionRequestHandler` 与 `setPermissionCheckHandler` 默认拒绝所有权限，只允许受信任应用源（当前窗口同源）的 `clipboard-sanitized-write`（用于登录一次性代码与回答复制）；新增需要权限的 Web API 必须显式评审、加入白名单并测试。
 - 主进程启用单实例锁并移除非必要应用菜单；关闭窗口时先中止运行、关闭 MCP 客户端并停止内嵌服务。
 - `LOOMWORK_DEV_SERVER_URL` 仅用于开发模式加载 Vite；`LOOMWORK_OPEN_DEVTOOLS=1` 仅用于本地诊断。生产启动不得设置这些变量，也不得启用远程调试端口。
@@ -242,12 +234,10 @@
 | 方法 | 路径 | 认证 | 说明 |
 | --- | --- | --- | --- |
 | GET | `/api/health` | 否 | 健康检查与版本 |
-| GET | `/api/auth/config` | 否 | GitHub / Google / 预览模式可用性与演示档案 |
+| GET | `/api/auth/config` | 否 | GitHub / 预览模式可用性与演示档案 |
 | POST | `/api/auth/github/start` | 否 | 启动 Device Flow |
 | POST | `/api/auth/github/poll` | 否 | 轮询并建立会话 |
-| POST | `/api/auth/google/start` | 否 | 启动 Google OAuth（PKCE），返回授权 URL 与 flowId |
-| GET | `/api/auth/google/callback` | 否 | Google 回环回调；返回静态结果页，不设置会话 Cookie |
-| POST | `/api/auth/google/poll` | 否 | 轮询 Google 授权结果并建立会话 |
+| PUT | `/api/auth/github/config` | 否 | 登录页首次配置公开 GitHub Client ID 并写入 `auth-config.json` |
 | POST | `/api/auth/demo` | 否 | 预览模式登录（仅 demo 模式） |
 | GET | `/api/auth/me` | 是 | 当前用户 |
 | POST | `/api/auth/logout` | 是 | 登出当前会话 |
@@ -400,10 +390,10 @@
 | 层级 | 工具 | 覆盖重点 |
 | --- | --- | --- |
 | 单元 | Vitest | 原子 JSON、路径隔离、OpenAI SSE 解析（分片/推理/工具/JSON 兜底）、Markdown 技能解析、i18n 键一致、字号预设与归一化、密钥掩码/脱敏 |
-| 集成 | Vitest + 真实本地 HTTP + 假上游 | GitHub Device Flow、登录页 GitHub Client ID 首次配置与 `auth-config.json` 持久化，以及 Google OAuth（PKCE、loopback 回调、state 单次/无效 state、取消/错误、可选 client secret、sub 隔离）、会话 Cookie、401、两用户隔离、模型服务 CRUD 与测试、MCP API、技能（初始为空、遗留内置记录过滤、CRUD、校验与隔离）、对话流与审批、真实 MCP stdio 工具调用 |
+| 集成 | Vitest + 真实本地 HTTP + 假上游 | GitHub Device Flow、登录页 GitHub Client ID 首次配置与 `auth-config.json` 持久化、会话 Cookie、401、两用户隔离、模型服务 CRUD 与测试、MCP API、技能（初始为空、遗留内置记录过滤、CRUD、校验与隔离）、对话流与审批、真实 MCP stdio 工具调用 |
 | 构建 | `tsc --noEmit`、`vite build`、`tsup`、`tsup --config tsup.electron.config.ts` | 前后端与 Electron 主进程/预加载类型、生产构建、前端产物不含内部 MCP 策略正文 |
-| 浏览器冒烟 | Playwright Core + 无头 Chrome | demo 登录、GitHub 首次配置表单与 `auth-config.json` 写入、GitHub Device Flow 登录页（假上游）、未配置 Google 时可见但禁用的 Chrome 入口与配置/凭据页提示、Chrome / Google 登录页（假上游，双入口、PKCE、自动登录、等待超时提示与恢复）、顶栏无语言下拉与无悬浮设置按钮、侧栏知识库下方的设置行及分隔线、统一自绘下拉框、六个右侧设置页（`role=region`、无弹窗遮罩/对话框、侧栏当前项高亮、页面间直接切换、移动端抽屉收起）、亮/暗主题、CN/EN、字号预设与自定义、真实 MCP 工具审批、持久化、i18n、用户隔离、移动端视口 |
-| 桌面冒烟 | Playwright `_electron` + 真实 Electron | 内嵌回环服务、preload 桥、桌面登录页、预览登录与聊天壳；GitHub 模式下的 Device Flow 代码页、外链交由系统浏览器、不新开窗口、自动登录与刷新保持；Google 模式下 Chrome 启动交接、回环回调、不新开窗口、自动登录与刷新保持 |
+| 浏览器冒烟 | Playwright Core + 无头 Chrome | demo 登录、GitHub 首次配置表单与 `auth-config.json` 写入、GitHub Device Flow 登录页（假上游）、顶栏无语言下拉与无悬浮设置按钮、侧栏知识库下方的设置行及分隔线、统一自绘下拉框、六个右侧设置页（`role=region`、无弹窗遮罩/对话框、侧栏当前项高亮、页面间直接切换、移动端抽屉收起）、亮/暗主题、CN/EN、字号预设与自定义、真实 MCP 工具审批、持久化、i18n、用户隔离、移动端视口 |
+| 桌面冒烟 | Playwright `_electron` + 真实 Electron | 内嵌回环服务、preload 桥、桌面登录页、预览登录与聊天壳；GitHub 模式下的 Device Flow 代码页、外链交由系统浏览器、不新开窗口、自动登录与刷新保持 |
 | 手工验收 | 本地 demo 模式 + Electron / 浏览器 | 真实窗口尺寸、视觉、侧栏设置入口与下拉框、通过设置切换语言、审批弹窗、刷新/重启持久化 |
 
 ### 8.2 测试编写规则
@@ -427,7 +417,7 @@ typecheck → lint → format:check → test → build → build:electron → ve
 
 CI 在 push / pull_request 上执行同一命令。任何门禁失败不得合并。
 
-UI 变更额外运行 `npm run test:ui`；登录页或 Device Flow 交互变更额外运行 `npm run test:github-ui`；Chrome / Google 登录变更额外运行 `npm run test:google-ui`；桌面壳变更额外运行 `npm run test:electron`，涉及桌面登录或外链时再运行 `npm run test:electron:github` / `npm run test:electron:google`。它们需要先前的构建产物，浏览器冒烟需要 Chrome/Chromium，Electron 冒烟需要图形环境（无头 Linux 使用 Xvfb）。`verify:dist` 同时检查 `dist/electron/main.cjs`、`preload.cjs` 存在且 preload 桥名称正确。
+UI 变更额外运行 `npm run test:ui`；登录页或 Device Flow 交互变更额外运行 `npm run test:github-ui`；桌面壳变更额外运行 `npm run test:electron`，涉及桌面登录或外链时再运行 `npm run test:electron:github`。它们需要先前的构建产物，浏览器冒烟需要 Chrome/Chromium，Electron 冒烟需要图形环境（无头 Linux 使用 Xvfb）。`verify:dist` 同时检查 `dist/electron/main.cjs`、`preload.cjs` 存在且 preload 桥名称正确。
 
 ## 9. 发布与版本
 
