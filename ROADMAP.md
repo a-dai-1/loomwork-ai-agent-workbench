@@ -44,7 +44,7 @@ See [CHANGELOG.md](./CHANGELOG.md) and [ADR-0005](./docs/adr/0005-electron-deskt
 
 ## v0.3 — Distribution and ecosystem
 
-- Signed Windows/macOS/Linux installers, auto-update, and system tray for the Electron shell.
+- Code signing and notarization for the Windows/macOS packages (unsigned NSIS/zip and dmg/zip builds are available now), Linux installers, auto-update, and system tray for the Electron shell.
 - Safer OS keychain integration for provider keys, as an optional enhancement to local JSON.
 - MCP resources and prompt-discovery interoperability, OAuth for remote MCP servers, and clearer tool capability annotations.
 - SSE MCP end-to-end coverage and broader cross-browser visual regression tests.

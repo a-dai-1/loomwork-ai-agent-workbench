@@ -49,6 +49,7 @@
 | MCP | `@modelcontextprotocol/sdk` 1.32.x | stdio / Streamable HTTP / SSE 官方客户端 |
 | 前端 | React 19 + Vite 6 | 单页应用 + 右侧设置页与阻断式对话框，不引入前端路由 |
 | 桌面壳 | Electron 45 + tsup（CJS 产物） | 主进程内嵌本地服务、最小 preload；`BrowserWindow` 启用沙箱与上下文隔离 |
+| 打包 | electron-builder 26 + NSIS / DMG | 未签名的 Windows NSIS/zip 与 macOS dmg/zip；asar 打包，macOS 产物必须在 macOS 构建 |
 | 国际化 | i18next 27 + react-i18next 18 | 完整双语字典，测试校验键一致 |
 | Markdown | react-markdown 10 + remark-gfm 4 | 禁用原始 HTML，安全渲染 |
 | 图标 | lucide-react | 本地打包，不依赖图标字体网络 |
@@ -430,9 +431,9 @@ UI 变更额外运行 `npm run test:ui`；登录页或 Device Flow 交互变更�
 
 - 版本遵循 SemVer；当前 `0.1.0` 为初始开发版，随后合入 Electron 桌面外壳与交互对齐（见 `CHANGELOG.md` 的 Unreleased）。
 - `CHANGELOG.md` 遵循 Keep a Changelog；每次发布更新 `Added / Changed / Fixed / Security`。
-- 发布检查：需求验收表、数据 Schema 兼容性（`meta.json` 的 `schemaVersion`）、依赖安全公告、许可证与第三方声明、README 截图更新。
+- 发布检查：需求验收表、数据 Schema 兼容性（`meta.json` 的 `schemaVersion`）、依赖安全公告、许可证与第三方声明、README 截图更新，以及目标平台打包与打包应用启动冒烟。
 - 破坏性数据迁移必须提供只增不减的 migration 与回滚说明。
-- 不发布 npm 包；当前通过源码运行（`npm run desktop:build && npm run desktop:start`）分发，后续补充签名安装包、自动更新与容器打包。
+- 不发布 npm 包；可通过源码运行（`npm run desktop:build && npm run desktop:start`）或未签名的安装包分发：Windows x64 使用 `npm run dist:win` 生成 NSIS 与 zip，macOS 使用 `npm run dist:mac` 生成 x64/arm64 的 dmg 与 zip（必须在 macOS 构建）。后续补充代码签名/公证、自动更新与容器打包。
 
 ## 10. 开源治理与安全披露
 

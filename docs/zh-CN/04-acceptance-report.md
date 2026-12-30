@@ -209,7 +209,7 @@ Electron 冒烟截图：
 | 原有能力保留 | 已实现 | GitHub Device Flow、模型、MCP、内部化提示词策略、技能、知识库占位、i18n、本地 JSON/IndexedDB 持久化 |
 | MCP 提示词不暴露 | 已实现 | 仍为服务端内部策略，无界面/API 入口；构建扫描覆盖客户端与 Electron 产物 |
 | 参考项目其他能力 | 未纳入 | 附件、语音、招聘/简历、内置 MCP 服务不在本次范围 |
-| 签名安装包、自动更新、系统托盘 | 未纳入 | 当前从构建后的项目启动；后续路线图 |
+| 签名安装包、自动更新、系统托盘 | 未纳入 | 当时从构建后的项目启动；后续已新增未签名的 Windows/macOS 打包（见第 16 节），签名安装包与自动更新仍在路线图中 |
 | 真实 GitHub 授权联调 | 部分完成 | OAuth App `LoomWork Local` 已创建，公开 Client ID 已写入被忽略的本地 `.env`；应用内嵌服务向真实 GitHub 发起 Device Flow 返回成功（一次性代码与验证链接）。真实账号完成 Authorize 后的登录会话仍待验证；仓库不内置 Client ID/Secret |
 
 ## 6. 外观、设置入口与下拉框验证（新增）
@@ -238,7 +238,7 @@ Electron 冒烟截图：
 ## 7. 明确未纳入本次交付的内容
 
 - 知识库摄入、检索、嵌入与持久化记忆工具。
-- Electron 桌面壳已交付；签名安装包、自动更新、系统托盘与代码签名发布流程不在本次范围。
+- Electron 桌面壳已交付；签名安装包、自动更新、系统托盘与代码签名发布流程不在本次范围（未签名的 Windows/macOS 打包见第 16 节）。
 - 企业 SSO、团队协作空间、RBAC 管理后台、集中审计网关。
 - 企业中间台任务型连接器、领域能力包、OA/BPM 审批集成与团队网关；本地通用 API 连接器首版已实现（见第 9 节），其余属于 [AI 工作台方案](./03-ai-workbench-plan.md) 与 [API 中台自动化方案](./05-api-middle-platform-automation-plan.md) 的后续范围。
 - MCP Resources / Prompts 浏览、MCP OAuth 授权发现、elicitation。
@@ -515,3 +515,47 @@ Electron 冒烟截图：
 - `npm audit --registry=https://registry.npmjs.org/`：0 个漏洞。
 - `npm run test:ui`、`npm run test:github-ui`、`npm run test:google-ui` 全部通过；Electron 45.8.3 下 `npm run test:electron`、`npm run test:electron:github`、`npm run test:electron:google` 全部通过；`npm run test:myblog` 通过 1 项。
 - 本轮未修改 myBlog 源码、表结构或既有文章；未把本机 `.env`、用户数据、审计输出或 Electron 运行时复制进仓库。
+
+## 16. Windows 与 macOS 打包（新增，Unreleased）
+
+> 日期：2026-12-30
+>
+> 实现位置：`package.json`、`package-lock.json`、`electron-builder.json`、`build/icon.png`、`.gitignore`、两份 README、`CHANGELOG.md`、`SECURITY.md`、`CONTRIBUTING.md`、`ROADMAP.md`、`docs/en/OVERVIEW.md`、`docs/zh-CN/01-product-spec.md`、`docs/zh-CN/02-engineering-standards.md`。
+
+### 16.1 配置与脚本
+
+- 新增开发依赖 `electron-builder@^26.18.0`（锁文件固定 **26.18.0**），新增 `npm run dist:win` 与 `npm run dist:mac`。两者都先执行 `desktop:build`，再以 `--config electron-builder.json --win|--mac --publish never` 运行 electron-builder，输出到被 `.gitignore` 忽略的 `release/`。
+- `electron-builder.json`：`appId=io.github.a-dai-1.loomwork`、`productName=LoomWork`、asar 主包；`files` 包含 `dist/web/**/*`、`dist/electron/**/*` 与 `LICENSE`，`package.json` 和生产依赖由 electron-builder 自动纳入，开发依赖不进入安装包。
+- Windows x64：向导式 NSIS 安装程序（`oneClick=false`、默认按当前用户安装、允许更改安装目录、创建桌面与开始菜单快捷方式、卸载时保留用户数据）以及 zip；产物命名为 `LoomWork-<version>-win-x64-setup.exe` 与 `LoomWork-<version>-win-x64.zip`。
+- macOS：dmg 与 zip，分别配置 x64 与 arm64（不是 Universal 二进制），分类 `public.app-category.productivity`。macOS 目标的实际验收边界见 16.3。
+- 图标：由现有 `public/favicon.svg` 渲染出 1024×1024、透明圆角的 `build/icon.png`（SHA-256 `cd439ebe31d1d98144b1492ab0a8e8f3c6f6b572b0d102068627a355c1334483`）；Windows 构建已据此在 `release/.icon-ico` 生成图标资源并写入 `LoomWork.exe`，macOS 的 `.icns` 由 electron-builder 在 macOS 构建时转换。
+- 签名与发布：默认不包含证书、公证、自动更新或发布配置，`--publish never` 防止误发布；README 记录 `CSC_LINK`、`CSC_KEY_PASSWORD` 及 Apple 公证环境变量等可选项，不内置任何凭据。Electron 45 在非 ASCII 路径下可能无法启动，README 已要求 Windows 安装/解压使用 ASCII 路径。
+- 依赖安全：加入 electron-builder 后首次审计为 **7 moderate、1 high**（传递依赖 `tar`、`minimatch`、`semver`）。通过 `overrides` 受控升级：`tar@^7` → `8.2.3`；`app-builder-lib` 的 `minimatch@^10` → `11.0.31`、`semver@^7` → `7.8.6`；`@electron/universal` 的 `minimatch@^9` → `11.0.31`。同时将其子依赖 `@electron/asar`、`dir-compare` 的 `minimatch` 固定回 `3.1.5`，保留 `filelist` 的 `5.1.9`，避免打包工具内部不兼容。最终 `npm audit --registry=https://registry.npmjs.org/` 为 **0 个漏洞**，`npm ls` 退出码 0，无 `invalid`/`ELSPROBLEMS`。
+
+### 16.2 Windows 构建与验证结果
+
+- `npm run dist:win` 退出码 0。产物保留在被忽略的 `release/`（未提交）：
+
+| 产物 | 大小 | SHA-256 |
+| --- | --- | --- |
+| `LoomWork-0.1.0-win-x64-setup.exe` | 126,795,872 字节（120.9 MiB） | `BB906C560312B80C8E4086C823986A97F1CF9EF3DBDB52B6D450DC90B53F7634` |
+| `LoomWork-0.1.0-win-x64.zip` | 161,075,162 字节（153.6 MiB） | `08D35CB42232C9A3D856081F730866C7DA32C505E5442F398CE2BE56DA4AB56D` |
+
+- `Get-AuthenticodeSignature`：`release/win-unpacked/LoomWork.exe` 与 NSIS 安装包均为 **NotSigned**（符合未签名默认）；文件属性 `ProductName=LoomWork`、`FileVersion=0.1.0`。
+- `resources/app.asar` 为 53,291,492 字节；asar 列表包含 `dist/web/index.html`、`dist/electron/main.cjs`、`dist/electron/preload.cjs`、`package.json`、`LICENSE`，以及 `express`、`zod`、`dotenv`、`js-yaml`、`ajv`、`@modelcontextprotocol/sdk` 等生产依赖；未发现 `electron-builder`、`vite`、`typescript`、`eslint`、`vitest`、`electron`、`playwright-core` 等开发依赖包根。应用源码与生产依赖均位于 asar，asar 完整性资源已更新。
+- 将 `release/win-unpacked` 复制到纯 ASCII 测试目录后，用 Playwright 启动 `LoomWork.exe`：`app.isPackaged=true`、`getName()=LoomWork`、`getVersion()=0.1.0`、`appPath` 指向 `resources\app.asar`、Electron 版本 45.8.3；在 `WORKLOOM_AUTH_MODE=demo` 下显示本地档案登录页，点击 `Alex Chen` 后进入聊天壳（`.chat-welcome`、5 个侧栏配置入口、模型选择器），渲染进程无 pageerror/console 错误。
+- 将 `LoomWork-0.1.0-win-x64.zip` 解压到独立 ASCII 目录后执行同样启动验证，通过。
+- NSIS 静默安装验证：把安装包复制到 ASCII 目录，以 `/S /currentuser /D=<ASCII 测试目录>` 安装，退出码 0；安装目录包含应用文件与 `Uninstall LoomWork.exe`，桌面和开始菜单快捷方式均指向安装后的 `LoomWork.exe`，HKCU 卸载项存在；启动已安装应用通过同样的 Electron 冒烟；执行 `Uninstall LoomWork.exe /S` 后安装目录、两个快捷方式和卸载注册表项均被移除。测试目录已清理，未保留测试快捷方式或默认安装目录。
+- 静默安装边界：首次直接从含中文的 workspace 路径以 `/S` 运行时退出码为 0 但没有安装；改为从 ASCII 目录运行并显式指定 `/currentuser` 与 ASCII 安装目录后成功。普通图形向导安装未逐页点击验证；公开文档已要求 Windows 安装/解压使用 ASCII 路径。
+- 本地网络下 GitHub Release 资源下载卡在 0 字节；按 README 设置 `ELECTRON_MIRROR` 与 `ELECTRON_BUILDER_BINARIES_MIRROR`（npmmirror）后 electron-builder 成功获取 Electron 运行时、图标包与 NSIS 资源。镜像配置仅作为文档中的可选环境变量，未写入源码或产物。
+
+### 16.3 macOS 配置边界
+
+- macOS 的 dmg + zip（x64、arm64）目标、图标与分类已写入 `electron-builder.json`；该配置文件在 Windows 构建时由 electron-builder 26.18.0 正常加载。
+- **未在本机实际生成或运行 macOS 产物**：当前为 Windows 机器，dmg 构建、Intel/Apple Silicon 产物启动验证、Developer ID 签名与 notarization 必须在 macOS 环境（本机 Mac 或 macOS CI）完成。默认未配置签名、公证与自动更新；README 已说明 Gatekeeper 和可选签名环境变量。
+
+### 16.4 质量门禁
+
+- `npm run check` 通过（退出码 0）：typecheck、lint、format:check、Vitest、Web/服务端构建、Electron 构建与 `verify:dist`。默认测试仍为 **18 个测试文件、82 项：81 项通过，1 项可选 myBlog 真实联调用例跳过**，与打包前基线一致。
+- `npm audit --registry=https://registry.npmjs.org/`：0 个漏洞；`npm ls` 退出码 0。锁文件经全新目录重新解析、`npm ci` 干净安装后验证。
+- `npm run test:electron` 通过（Electron 45.8.3：内嵌服务、preload 桥、桌面登录与聊天壳）。本轮只改打包配置、依赖和文档，未改运行时源码；未在本轮重复 15.5 的浏览器与 GitHub/Google 登录冒烟，上一轮结果仍作为运行时基线。

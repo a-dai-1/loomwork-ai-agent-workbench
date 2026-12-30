@@ -151,6 +151,30 @@ The first time the connector list is empty, a four-step guide opens automaticall
 - Connector credentials are encrypted at rest with AES-256-GCM and are never returned to the UI or HTTP API. Set `LOOMWORK_CONNECTOR_SECRET_KEY` to supply a stable 32-byte key; otherwise LoomWork creates a per-user key file in the local data directory.
 - Deleting a connector or changing its endpoint/auth/capability shape makes older changes non-rollbackable. Audit records for a deleted connector remain under its archived **Deleted** tab, with rollback disabled. Pending approvals are bound to the prepared arguments and connector configuration and are rejected if either changes.
 
+### 6. Package Windows and macOS builds
+
+LoomWork uses [electron-builder](https://www.electron.build/) to produce distributable desktop packages. With Node.js 22.12+ and dependencies installed (`npm ci`):
+
+```bash
+npm run dist:win   # Windows x64: NSIS installer + zip
+npm run dist:mac   # macOS x64 + arm64: dmg + zip; must run on macOS
+```
+
+| Platform | Artifacts written to `release/` |
+| --- | --- |
+| Windows x64 | `LoomWork-0.1.0-win-x64-setup.exe` (assisted NSIS installer: per-user by default, selectable install directory, desktop/Start Menu shortcuts, user data kept on uninstall) and `LoomWork-0.1.0-win-x64.zip` |
+| macOS x64 / arm64 | `LoomWork-0.1.0-mac-x64.dmg`, `LoomWork-0.1.0-mac-arm64.dmg`, and the matching `.zip` archives |
+
+Each script builds the renderer and Electron bundles, then runs electron-builder with `--publish never` and writes to the git-ignored `release/` directory. Configuration lives in [electron-builder.json](./electron-builder.json); [build/icon.png](./build/icon.png) (1024×1024) is converted by electron-builder into the Windows and macOS application icons. Windows packages must be built on Windows and macOS packages on macOS (a local Mac or a macOS CI runner). The macOS targets are separate x64 and arm64 builds, not a Universal binary. No release workflow or auto-update channel is included.
+
+On Windows, install or extract LoomWork to an ASCII-only path. Electron 45 may fail to start when the application path contains non-ASCII characters (for example, a Chinese user name); the NSIS installer lets you choose a different directory during setup.
+
+The first build downloads the Electron runtime and NSIS/winCodeSign tooling. If GitHub release downloads are slow or blocked, set `ELECTRON_MIRROR` (for example `https://npmmirror.com/mirrors/electron/`) and `ELECTRON_BUILDER_BINARIES_MIRROR` (for example `https://npmmirror.com/mirrors/electron-builder-binaries/`), then rerun the command. These are optional third-party download sources; use a source you trust.
+
+Artifacts are **unsigned** by default. Windows SmartScreen may warn, and macOS Gatekeeper requires a Developer ID signature and notarization before regular distribution. Supply your own credentials through electron-builder's standard environment variables: `CSC_LINK` and `CSC_KEY_PASSWORD` for a Windows `.pfx` or macOS `Developer ID Application` certificate, plus Apple notarization credentials such as `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, and `APPLE_TEAM_ID` (or App Store Connect API key variables) when releasing. Certificates, credentials, signing scripts, and publishing tokens are not included in the repository.
+
+Configuration is not baked into the installer. The desktop main process reads process environment variables and a `.env` file from its working directory; for an installed build, set `GITHUB_CLIENT_ID` and any optional Google credentials as system/user environment variables (or launch it from a folder containing `.env`). For a local demo of a packaged build, set `WORKLOOM_AUTH_MODE=demo` (and optionally `WORKLOOM_DATA_DIR`). Never place real credentials in the repository, installer, or a shared build.
+
 ### If startup fails
 
 - The desktop launcher and Electron smoke tests use the Electron binary from `node_modules` unless `LOOMWORK_ELECTRON_PATH` is set. If Electron exits immediately with no output, run `node scripts/run-electron.mjs --version`; it should print the Electron version. If it does not, point the launcher at a trusted Electron 45 executable in `.env`:
@@ -263,6 +287,8 @@ In the packaged-style desktop launch, `<dataDir>` defaults to the Electron `user
 
 ```bash
 npm run check          # typecheck → lint → format check → tests → web/server builds → Electron build → bundle verification
+npm run dist:win       # Windows x64 NSIS installer + zip; unsigned by default
+npm run dist:mac       # macOS x64 + arm64 dmg + zip; must run on macOS
 npm run test:myblog    # optional live myBlog integration; requires myBlog on 127.0.0.1:3002
 npm run test:ui        # headless Chrome browser smoke; requires a prior build
 npm run test:github-ui # GitHub Device Flow login UI smoke against a local fake upstream; requires a prior build
@@ -331,7 +357,7 @@ v0.1.0 is a foundation release. The initial local Web baseline has since been ex
 Next milestones:
 
 1. Knowledge base with local capture, retrieval, citations, and opt-in persistent memory.
-2. Distribution: signed installers and auto-update for the Electron desktop shell, plus optional OS keychain integration for local secrets.
+2. Distribution: code signing/notarization and auto-update for the Windows and macOS packages (unsigned `dist:win` / `dist:mac` packaging is available now), plus optional OS keychain integration for local secrets.
 3. Enterprise workbench pilot: SSO, task-oriented connectors, dry-run, approval binding, idempotent writes, audit, and evaluation gates.
 4. Connector v2: multipart/asset uploads, OAuth or token-broker authentication, richer OpenAPI features, configurable verification mappings, idempotency keys, and policy packs.
 

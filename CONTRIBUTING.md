@@ -20,6 +20,8 @@ npm run dev:demo        # Electron development window with two local preview pro
 
 The browser workbench remains available: `npm run dev:web:demo` (Vite + API at http://localhost:5173) or `npm run build && npm run start:demo` (single service at http://127.0.0.1:8787). To run the built desktop app: `npm run desktop:build && npm run desktop:start:demo`.
 
+To build distributable packages, run `npm run dist:win` on Windows (x64 NSIS installer + zip) or `npm run dist:mac` on macOS (x64 and arm64 dmg + zip; the macOS build must run on macOS). Outputs go to the git-ignored `release/` directory and are unsigned by default. Configure signing/notarization only through environment variables in the release environment, and do not commit certificates, credentials, `.env`, or installer output. See [packaging in the README](./README.md#6-package-windows-and-macos-builds) for artifacts, optional download mirrors, and runtime configuration of installed builds.
+
 If the Electron binary installed under `node_modules` cannot run from your workspace, set `LOOMWORK_ELECTRON_PATH` in `.env` (or the environment) to a trusted Electron 45 executable. The desktop launcher and all Electron smoke tests read the same override. On Windows, keep that runtime under an ASCII-only path when the checkout path contains non-ASCII characters. Port `8787` is shared by the development API and browser single-service mode, so stop an older LoomWork server before starting another one.
 
 To test GitHub sign-in locally, copy `.env.example` to `.env`, set `GITHUB_CLIENT_ID` to an OAuth App with Device Flow enabled, and run `npm run dev` (desktop) or `npm run dev:web` (browser). Do not commit `.env`. The repository ships no Client ID or client secret.
@@ -42,6 +44,8 @@ This runs:
 6. `verify:dist`, which confirms the internal MCP policy is absent from client assets, present in the local server and Electron bundles, and that the Electron entry/preload files exist.
 
 For UI changes, after a build, also run `npm run test:ui` when Chrome/Chromium is available (set `CHROME_PATH` if needed) and inspect the screenshots in `docs/assets`. Changes to the login page must also run `npm run test:github-ui` and `npm run test:google-ui`, which drive both providers against local fake upstreams. For desktop-shell changes, run `npm run test:electron` in a graphical environment (after `npm run desktop:build`; use Xvfb on headless Linux); changes to desktop login or external-link handling must also run `npm run test:electron:github` and `npm run test:electron:google`. All smoke tests use isolated data directories and local upstreams and must not contact real external services.
+
+Packaging changes must also build the matching `dist:win` or `dist:mac` artifacts on the target OS and launch the packaged application. Code signing and notarization are validated only in the release environment.
 
 ## What a good change looks like
 

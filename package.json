@@ -44,6 +44,8 @@
     "desktop:build": "npm run build:web && npm run build:electron",
     "desktop:start": "node scripts/run-electron.mjs .",
     "desktop:start:demo": "cross-env WORKLOOM_AUTH_MODE=demo WORKLOOM_DATA_DIR=.data/desktop-demo node scripts/run-electron.mjs .",
+    "dist:win": "npm run desktop:build && electron-builder --config electron-builder.json --win --publish never",
+    "dist:mac": "npm run desktop:build && electron-builder --config electron-builder.json --mac --publish never",
     "start": "node --enable-source-maps dist/server/index.js",
     "start:demo": "cross-env WORKLOOM_AUTH_MODE=demo WORKLOOM_DATA_DIR=.data/demo node --enable-source-maps dist/server/index.js",
     "typecheck": "tsc --noEmit -p tsconfig.web.json && tsc --noEmit -p tsconfig.server.json",
@@ -88,6 +90,7 @@
     "concurrently": "^9.2.5",
     "cross-env": "^7.0.0",
     "electron": "^45.8.3",
+    "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
     "eslint": "^9.39.5",
     "eslint-config-prettier": "^10.2.0",
@@ -107,6 +110,18 @@
   "overrides": {
     "tsup": {
       "esbuild": "^0.28.2"
+    },
+    "tar@^7.0.0": "^8.2.3",
+    "minimatch@^10.0.0": "^11.0.31",
+    "semver@^7.0.0": "^7.8.6",
+    "@electron/universal": {
+      "minimatch": "^11.0.31",
+      "@electron/asar": {
+        "minimatch": "^3.1.5"
+      },
+      "dir-compare": {
+        "minimatch": "^3.1.5"
+      }
     }
   }
 }

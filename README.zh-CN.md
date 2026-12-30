@@ -151,6 +151,30 @@ Google 流程采用 OAuth 2.0 Authorization Code + PKCE（S256），回调地址
 - 连接器凭据使用 AES-256-GCM 加密保存，不返回给界面或 HTTP API。设置 `LOOMWORK_CONNECTOR_SECRET_KEY` 可提供固定的 32 字节密钥；未设置时 LoomWork 在用户数据目录生成本地密钥文件。
 - 删除连接器，或改变其地址、认证或相关接口形态后，旧变更将不可回档。已删除连接器的审计记录仍保留在带“已删除”标识的历史标签页中，但回档按钮会被禁用。待审批动作绑定已准备的参数和连接器配置，两者任一变化都会使审批失效。
 
+### 6. 打包 Windows 与 macOS 应用
+
+LoomWork 使用 [electron-builder](https://www.electron.build/) 生成可分发的桌面安装包。需要 Node.js 22.12+，并先执行 `npm ci` 安装依赖：
+
+```bash
+npm run dist:win   # Windows x64：NSIS 安装程序 + zip
+npm run dist:mac   # macOS x64 + arm64：dmg + zip；必须在 macOS 上运行
+```
+
+| 平台 | 写入 `release/` 的产物 |
+| --- | --- |
+| Windows x64 | `LoomWork-0.1.0-win-x64-setup.exe`（NSIS 向导式安装程序：默认按当前用户安装、可更改安装目录、创建桌面与开始菜单快捷方式、卸载时保留用户数据）和 `LoomWork-0.1.0-win-x64.zip` |
+| macOS x64 / arm64 | `LoomWork-0.1.0-mac-x64.dmg`、`LoomWork-0.1.0-mac-arm64.dmg` 及对应的 `.zip` |
+
+两个命令都会先构建渲染层与 Electron 产物，再以 `--publish never` 运行 electron-builder，输出到被 Git 忽略的 `release/` 目录。配置位于 [electron-builder.json](./electron-builder.json)；[build/icon.png](./build/icon.png)（1024×1024）由 electron-builder 转换为 Windows 与 macOS 应用图标。Windows 产物需在 Windows 构建，macOS 产物需在 macOS（本机 Mac 或 macOS CI）构建；macOS 分别构建 x64 与 arm64，不是 Universal 通用二进制。仓库不包含 Release CI 或自动更新通道。
+
+在 Windows 上，请将应用安装或解压到仅含 ASCII 字符的路径。当应用路径包含非 ASCII 字符（例如中文用户名）时，Electron 45 可能无法启动；NSIS 安装程序支持在安装向导中更改安装目录。
+
+首次构建会下载 Electron 运行时以及 NSIS/winCodeSign 工具。若 GitHub Release 下载缓慢或被阻断，可设置 `ELECTRON_MIRROR`（例如 `https://npmmirror.com/mirrors/electron/`）与 `ELECTRON_BUILDER_BINARIES_MIRROR`（例如 `https://npmmirror.com/mirrors/electron-builder-binaries/`）后重试。镜像属于可选的第三方下载源，请使用你信任的来源。
+
+默认产物**未签名**。Windows SmartScreen 可能提示风险，macOS Gatekeeper 在常规分发前需要 Developer ID 签名与公证。请通过 electron-builder 的标准环境变量提供你自己的凭据：Windows `.pfx` 或 macOS `Developer ID Application` 证书使用 `CSC_LINK` + `CSC_KEY_PASSWORD`；发布时进行 Apple 公证还需 `APPLE_ID`、`APPLE_APP_SPECIFIC_PASSWORD`、`APPLE_TEAM_ID`（或 App Store Connect API Key 变量）等。仓库不包含证书、凭据、签名脚本或发布令牌。
+
+配置不会写入安装包。桌面主进程读取进程环境变量与工作目录中的 `.env`；安装后的应用请通过系统/用户环境变量设置 `GITHUB_CLIENT_ID` 及可选的 Google 凭据（或从包含 `.env` 的目录启动）。在打包版本中本地体验可设置 `WORKLOOM_AUTH_MODE=demo`（可选 `WORKLOOM_DATA_DIR`）。切勿把真实凭据放入仓库、安装包或共享构建产物。
+
 ### 启动失败时
 
 - 桌面启动器与 Electron 冒烟默认使用 `node_modules` 里的 Electron。若 Electron 启动后立即退出且没有任何输出，先运行 `node scripts/run-electron.mjs --version`，正常应打印 Electron 版本。若不能，请在 `.env` 中把启动器指向一个可信的 Electron 45 可执行文件：
@@ -263,6 +287,8 @@ React SPA（生产为 Vite 构建产物；开发期加载 Vite 开发服务器�
 
 ```bash
 npm run check          # 类型检查 → Lint → 格式检查 → 测试 → Web/服务端构建 → Electron 构建 → 产物扫描
+npm run dist:win       # Windows x64 NSIS 安装程序 + zip；默认未签名
+npm run dist:mac       # macOS x64 + arm64 dmg + zip；必须在 macOS 上运行
 npm run test:myblog    # 可选的真实 myBlog 联调；需要本机 myBlog 后端运行在 127.0.0.1:3002
 npm run test:ui        # 无头 Chrome 浏览器冒烟；需先执行构建
 npm run test:github-ui # 本地假 GitHub 上游的 Device Flow 登录页冒烟；需先执行构建
@@ -330,7 +356,7 @@ v0.1.0 是基座版本。初始本地 Web 基线随后扩展了 Electron 桌面�
 后续里程碑：
 
 1. 知识库：本地捕获、检索、引用与可选持久化记忆。
-2. 分发：Electron 桌面壳的签名安装包与自动更新，以及可选的系统钥匙串集成。
+2. 分发：Windows 与 macOS 安装包的代码签名/公证与自动更新（当前已提供未签名的 `dist:win` / `dist:mac` 打包），以及可选的系统钥匙串集成。
 3. 企业工作台试点：SSO、任务型连接器、dry-run、审批绑定、幂等写入、审计与评测门禁。
 4. 连接器 v2：multipart/素材上传、OAuth 或令牌代理、更完整的 OpenAPI 特性、可配置的验证字段映射、幂等键与策略包。
 
