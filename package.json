@@ -8,12 +8,12 @@
   "author": "adai (https://github.com/a-dai-1)",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/a-dai-1/loomwork-ai-workbench.git"
+    "url": "git+https://github.com/a-dai-1/loomwork-ai-agent-workbench.git"
   },
   "bugs": {
-    "url": "https://github.com/a-dai-1/loomwork-ai-workbench/issues"
+    "url": "https://github.com/a-dai-1/loomwork-ai-agent-workbench/issues"
   },
-  "homepage": "https://github.com/a-dai-1/loomwork-ai-workbench#readme",
+  "homepage": "https://github.com/a-dai-1/loomwork-ai-agent-workbench#readme",
   "keywords": [
     "ai",
     "agent",

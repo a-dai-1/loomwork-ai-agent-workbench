@@ -1,6 +1,7 @@
 import { homedir } from 'node:os';
 import path from 'node:path';
 import type { DemoProfile } from '../shared/types';
+import { readStoredGitHubClientId } from './auth/config-store';
 
 export type AuthMode = 'github' | 'demo';
 
@@ -72,6 +73,7 @@ export function loadConfig(
 
   const rawDataDir = env.WORKLOOM_DATA_DIR?.trim();
   const dataDir = rawDataDir ? path.resolve(process.cwd(), rawDataDir) : defaultDataDir();
+  const githubClientId = env.GITHUB_CLIENT_ID?.trim() || readStoredGitHubClientId(dataDir);
   const webDistEnv = env.WORKLOOM_WEB_DIST?.trim();
   const webDist = webDistEnv ? path.resolve(process.cwd(), webDistEnv) : (defaults.webDist ?? null);
   const appOrigin = env.WORKLOOM_APP_ORIGIN?.trim().replace(/\/+$/, '') || null;
@@ -99,7 +101,7 @@ export function loadConfig(
     webDist,
     authMode,
     github: {
-      clientId: env.GITHUB_CLIENT_ID?.trim() || '',
+      clientId: githubClientId,
       oauthBase: (env.GITHUB_OAUTH_BASE?.trim() || 'https://github.com').replace(/\/+$/, ''),
       apiBase: (env.GITHUB_API_BASE?.trim() || 'https://api.github.com').replace(/\/+$/, ''),
     },

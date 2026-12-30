@@ -139,7 +139,15 @@ export const enUS: TranslationResources = {
     googleError: 'Google sign-in could not be completed. Please try again.',
     githubUnavailableTitle: 'GitHub sign-in is not configured',
     githubUnavailableBody:
-      'Set GITHUB_CLIENT_ID in your local .env, enable Device Flow on a GitHub OAuth App, and restart LoomWork.',
+      'Enter your GitHub OAuth App Client ID (enable Device Flow in the OAuth App settings). Saving writes it to the local auth-config.json and enables GitHub sign-in immediately; no Client Secret is needed.',
+    githubClientIdLabel: 'GitHub Client ID',
+    githubClientIdPlaceholder: 'Paste the OAuth App Client ID',
+    githubClientIdInvalid: 'Enter a valid GitHub Client ID (8–128 letters, digits, or ._-).',
+    githubSetupHelp:
+      'The Client ID is public. LoomWork needs no Client Secret and does not store sign-in tokens.',
+    githubSetupSave: 'Save and enable GitHub sign-in',
+    githubSetupSaving: 'Saving…',
+    githubSetupCreateApp: 'Create a GitHub OAuth App',
     demoTitle: 'Local preview mode',
     demoBody:
       'Preview mode is on. Pick a local profile to enter — no GitHub account is needed, and each profile has isolated data.',
@@ -680,6 +688,11 @@ export const enUS: TranslationResources = {
     STREAM_FAILED: 'The response stream ended unexpectedly. Please try again.',
     AUTH_REQUIRED: 'Your session has expired. Sign in again.',
     GITHUB_NOT_CONFIGURED: 'GitHub sign-in is not configured.',
+    GITHUB_ALREADY_CONFIGURED: 'GitHub sign-in is already configured.',
+    GITHUB_SETUP_UNAVAILABLE:
+      'GitHub sign-in cannot be configured from the login page in this mode.',
+    AUTH_CONFIG_WRITE_FAILED:
+      'Could not save GitHub sign-in settings. Check that the local data directory is writable.',
     GOOGLE_NOT_CONFIGURED: 'Google sign-in is not configured.',
     DEMO_DISABLED: 'Local preview mode is not enabled.',
     VALIDATION_ERROR: 'Some of the submitted values are invalid. Check them and try again.',

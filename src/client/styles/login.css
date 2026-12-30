@@ -268,18 +268,59 @@
   line-height: 1.65;
 }
 
-.github-setup code {
-  display: block;
-  margin-top: 12px;
-  padding: 9px 11px;
-  overflow-x: auto;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  background: var(--code-bg);
-  color: var(--code-text);
-  font-family: var(--font-mono);
+.github-setup--form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.github-setup--form p {
+  margin-top: 0;
+}
+
+.github-setup--form .github-setup__icon {
+  margin-bottom: 2px;
+}
+
+.github-setup__label {
+  margin-top: 4px;
+  color: var(--text-strong);
   font-size: 0.8214rem;
-  white-space: nowrap;
+  font-weight: 600;
+}
+
+.github-setup .github-setup__help {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  line-height: 1.55;
+}
+
+.github-setup .github-setup__error {
+  color: var(--danger-text);
+  font-size: 0.8214rem;
+  line-height: 1.5;
+}
+
+.github-setup__submit {
+  height: 40px;
+  margin-top: 4px;
+  box-shadow: none;
+  font-size: 0.9286rem;
+}
+
+.github-setup__link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 2px;
+  color: var(--primary-bright);
+  font-size: 0.8rem;
+  text-decoration: none;
+}
+
+.github-setup__link:hover {
+  text-decoration: underline;
 }
 
 .device-flow {

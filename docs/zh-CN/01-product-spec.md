@@ -73,7 +73,7 @@
 
 | ID | 优先级 | 需求 | 验收标准 |
 | --- | --- | --- | --- |
-| AUTH-01 | P0 | GitHub 登录 | 使用 OAuth 2.0 Device Flow；本地服务保存 `device_code`，浏览器只拿到 `flowId/user_code/verification_uri`；GitHub access token 仅用于换取用户资料，不返回前端、不落盘。 |
+| AUTH-01 | P0 | GitHub 登录 | 使用 OAuth 2.0 Device Flow；本地服务保存 `device_code`，浏览器只拿到 `flowId/user_code/verification_uri`；GitHub access token 仅用于换取用户资料，不返回前端、不落盘。未配置 Client ID 时，登录页允许填写公开 Client ID，写入 `<dataDir>/auth-config.json` 后立即生效；非空 `GITHUB_CLIENT_ID` 环境变量或 `.env` 优先。 |
 | AUTH-02 | P0 | 用户区分 | 以不可变外部标识作为用户主键：GitHub 使用数字 ID（`github:<id>`、`users/gh-{id}/`），Google 使用 `sub`（`google:<sub>`、`users/google-{sub}/`）；用户名/邮箱/头像可更新，不改数据归属。 |
 | AUTH-03 | P0 | 强制登录 | 未认证访问任何 `/api/*` 用户接口（除 auth config、start、poll、demo 登录、health）返回 401；前端未登录只显示登录页。 |
 | AUTH-04 | P0 | 会话安全 | 会话令牌为高熵随机值，仅以 SHA-256 摘要存入本地 `sessions.json`；Cookie 为 `HttpOnly`、`SameSite=Lax`、限定 Path；过期会话被拒绝并清理。 |
@@ -202,7 +202,7 @@
 
 ### 4.2 关键界面状态
 
-- **登录页**：品牌叙事 + 登录方式。始终以“或 / or”分隔展示 GitHub 与 Chrome 两个入口：GitHub 配置后显示 **使用 GitHub 继续**，未配置时显示配置指引卡；Chrome 始终显示 **使用 Chrome 登录**，配置 Google 后可用，未配置时为禁用状态并在按钮下方以提示框说明如何到 Google Cloud Console 获取 `GOOGLE_CLIENT_ID`（Desktop app）、写入 `.env` 并重启，提示框内含凭据页链接。GitHub Device Flow 激活时显示一次性代码、验证链接、复制按钮、轮询状态与取消；Chrome / Google 登录激活时显示“在 Chrome 中完成 Google 登录”等待面板、在 Chrome 中重新打开登录页的链接、轮询状态、最多等待秒数提示与取消；等待超过配置时限后自动结束并显示超时提示。本地预览模式下只显示演示档案。顶栏不显示语言切换，登录页不提供外观设置入口；语言按浏览器首选语言初始化，登录后可在侧栏设置中调整。
+- **登录页**：品牌叙事 + 登录方式。始终以“或 / or”分隔展示 GitHub 与 Chrome 两个入口：GitHub 配置后显示 **使用 GitHub 继续**；未配置时显示 GitHub Client ID 配置表单（输入框、保存按钮、创建 OAuth App 链接与校验提示），保存后以原子方式写入 `<dataDir>/auth-config.json` 并立即切换为 GitHub 登录入口（非空 `GITHUB_CLIENT_ID` 环境变量或 `.env` 优先，已配置后表单不再显示）；Chrome 始终显示 **使用 Chrome 登录**，配置 Google 后可用，未配置时为禁用状态并在按钮下方以提示框说明如何到 Google Cloud Console 获取 `GOOGLE_CLIENT_ID`（Desktop app）、写入 `.env` 并重启，提示框内含凭据页链接。GitHub Device Flow 激活时显示一次性代码、验证链接、复制按钮、轮询状态与取消；Chrome / Google 登录激活时显示“在 Chrome 中完成 Google 登录”等待面板、在 Chrome 中重新打开登录页的链接、轮询状态、最多等待秒数提示与取消；等待超过配置时限后自动结束并显示超时提示。本地预览模式下只显示演示档案。顶栏不显示语言切换，登录页不提供外观设置入口；语言按浏览器首选语言初始化，登录后可在侧栏设置中调整。
 - **对话页**：无模型时显示配置引导并禁用发送；空会话显示圆形渐变图标、“Hi, I'm LoomWork”、欢迎语与三条可点击发送的胶囊建议；运行时显示红色停止按钮；工具调用有等待审批 / 运行中 / 成功 / 拒绝 / 失败状态；桌面端可收起会话栏，移动端可打开抽屉。
 - **设置页公共行为**：点击侧栏配置入口后，右侧聊天视图（顶栏、消息区、输入区）被对应设置页替换；侧栏仍可新建或选择会话以返回对话。页面头部包含侧栏开关、返回箭头和当前标题；点击“返回对话”或页头返回（列表视图）回到对话。MCP/技能/连接器的新建或编辑表单，以及连接器新手引导，都在同一设置页内切换视图，页头返回或页脚“取消/跳过”回到文件列表。页脚固定在内容区底部，内容区独立滚动。移动端选择入口后自动关闭侧栏抽屉，页头侧栏开关可再次打开。
 - **模型设置页**：单一活动配置表单；预设按钮、Base URL、只写 API Key、多行模型列表、默认模型、测试连接结果与保存；无服务时直接显示空表单；保存成功后回到对话。

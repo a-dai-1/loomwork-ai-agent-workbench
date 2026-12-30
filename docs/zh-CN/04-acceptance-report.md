@@ -506,8 +506,8 @@ Electron 冒烟截图：
 
 - 删除未被任何代码/测试引用的根目录 `adai-api-swagger2.json` 与重复的根目录 `myblog-openapi.json`（测试实际使用 `tests/fixtures/myblog-openapi.json`）。
 - 新增 `.npmrc` 固定 `registry=https://registry.npmjs.org/`；重新生成的 `package-lock.json` 不再包含 `registry.npmmirror.com` 地址（全部 `resolved` 指向官方 registry）。
-- `package.json` 补充了 `author`、`keywords`、`packageManager`、`engines.node`，以及指向 `https://github.com/a-dai-1/loomwork-ai-workbench` 的 `repository`、`homepage`、`bugs`。维护者确认保留 **Apache-2.0**，许可证文件与 `license` 字段不改。
-- 已初始化本地 Git 仓库（默认分支 `main`），审查并排除 `.env`、`.data*`、`.tmp`、`.npm-cache`、`node_modules`、`dist` 等本机/生成内容，完成初始提交并创建带注释的 `v0.1.0` 标签；已添加 GitHub 私有远程 `origin`（`https://github.com/a-dai-1/loomwork-ai-workbench.git`），仓库公开状态由维护者决定。
+- `package.json` 补充了 `author`、`keywords`、`packageManager`、`engines.node`，以及指向 `https://github.com/a-dai-1/loomwork-ai-workbench` 的 `repository`、`homepage`、`bugs`。维护者确认保留 **Apache-2.0**，许可证文件与 `license` 字段不改。（仓库后于 2026-12-30 更名为 `loomwork-ai-agent-workbench`，并同步更新包元数据链接，见第 17 节。）
+- 已初始化本地 Git 仓库（默认分支 `main`），审查并排除 `.env`、`.data*`、`.tmp`、`.npm-cache`、`node_modules`、`dist` 等本机/生成内容，完成初始提交并创建带注释的 `v0.1.0` 标签；已添加 GitHub 远程 `origin`（原 `https://github.com/a-dai-1/loomwork-ai-workbench.git`，后于 2026-12-30 重命名为 `loomwork-ai-agent-workbench`，见第 17 节），仓库公开状态由维护者决定。
 
 ### 15.5 验证结果
 
@@ -560,3 +560,40 @@ Electron 冒烟截图：
 - `npm run check` 通过（退出码 0）：typecheck、lint、format:check、Vitest、Web/服务端构建、Electron 构建与 `verify:dist`。默认测试仍为 **18 个测试文件、82 项：81 项通过，1 项可选 myBlog 真实联调用例跳过**，与打包前基线一致。
 - `npm audit --registry=https://registry.npmjs.org/`：0 个漏洞；`npm ls` 退出码 0。锁文件经全新目录重新解析、`npm ci` 干净安装后验证。
 - `npm run test:electron` 通过（Electron 45.8.3：内嵌服务、preload 桥、桌面登录与聊天壳）。本轮只改打包配置、依赖和文档，未改运行时源码；未在本轮重复 15.5 的浏览器与 GitHub/Google 登录冒烟，上一轮结果仍作为运行时基线。
+
+## 17. 登录页 GitHub 配置与仓库重命名（新增，Unreleased）
+
+> 日期：2026-12-30
+>
+> 实现位置：`src/shared/auth-config.ts`、`src/server/auth/config-store.ts`、`src/server/storage/paths.ts`、`src/server/config.ts`、`src/server/auth/github.ts`、`src/server/routes/auth.ts`、`src/server/index.ts`、`src/client/App.tsx`、`src/client/pages/LoginPage.tsx`、`src/client/styles/login.css`、`src/client/locales/zh-CN.ts`、`src/client/locales/en-US.ts`、`tests/integration/github-setup.test.ts`、`scripts/github-login-smoke.mjs`、`docs/assets/github-setup.png`、`.env.example`、`package.json`，以及两份 README、CHANGELOG、SECURITY、CONTRIBUTING、OVERVIEW、产品规范、工程规范和路线图。
+
+### 17.1 登录页首次配置 GitHub 登录
+
+- 当 `authMode=github` 且未配置 Client ID 时，登录页显示 GitHub 配置表单：说明文字、**GitHub Client ID** 输入框、帮助提示、**保存并启用 GitHub 登录** 按钮以及创建 GitHub OAuth App 的外链。文案同时说明需要开启 Device Flow、无需 Client Secret，并完整提供 zh-CN / en-US 翻译。
+- 客户端在提交前将值 trim 并校验（8–128 位字母、数字或 `._-`）；空值或非法值在表单内显示可读错误、设置 `aria-invalid`，不会调用接口。合法提交调用 `PUT /api/auth/github/config`。
+- 服务端仅在该路由处于 GitHub 模式且当前未配置 Client ID 时接受请求；校验后通过 `writeJsonAtomic` 原子写入 `<dataDir>/auth-config.json`（`schemaVersion: 1`，仅包含公开的 `github.clientId`），随后更新运行中的 GitHub OAuth 服务和个人配置，并返回新的 AuthConfig。页面立即以 GitHub 登录按钮替换表单，无需重启。
+- 错误语义：非法输入或额外字段返回 400 `VALIDATION_ERROR`；已配置（环境变量或文件）返回 409 `GITHUB_ALREADY_CONFIGURED`；demo 模式返回 403 `GITHUB_SETUP_UNAVAILABLE`；写入失败返回 500 `AUTH_CONFIG_WRITE_FAILED`。新错误码均有双语翻译，失败响应不回显提交的 Client ID。
+- 启动时 `loadConfig` 按“非空 `GITHUB_CLIENT_ID` 环境变量/`.env` > `auth-config.json`”的顺序解析；缺失、损坏、版本不支持或 Client ID 非法的文件在启动时被忽略并记录通用警告，应用仍可启动并重新显示配置表单。
+- 文件不保存 Client Secret、access token 或其他密钥；新接口沿用既有 Host、Origin/`Sec-Fetch-Site`、1 MB JSON 上限与 CSP 防护。已配置后表单不再展示；README 说明可以编辑或删除 `auth-config.json` 更换页面保存的 Client ID，而环境变量仍可覆盖它。
+- `.env.example`、两份 README 的登录步骤/配置表/数据目录树/打包配置说明/安全边界、SECURITY、CONTRIBUTING、英文 OVERVIEW、产品规范和工程规范（认证流程、测试矩阵）均已同步。
+
+### 17.2 仓库重命名
+
+- GitHub 仓库从 `a-dai-1/loomwork-ai-workbench` 重命名为 **`a-dai-1/loomwork-ai-agent-workbench`**：保留 `LoomWork` 品牌并增加 AI、Agent、Workbench 关键词，贴合“本地优先的 AI Agent 工作台（模型、MCP 工具、连接器与技能）”定位。GitHub 重命名保留提交历史、分支、标签与 Deploy Key。
+- 本地 `origin` 更新为 `ssh://git@ssh.github.com:443/a-dai-1/loomwork-ai-agent-workbench.git`；重命名后 `git ls-remote origin` 验证仍可读取 `main` 与 `v0.1.0`。`package.json` 的 `repository`、`homepage`、`bugs` 已同步为新地址。
+- 当前 GitHub 仓库为 Public；本轮仅重命名和更新元数据，未修改可见性。`v0.1.0` 标签未移动。
+
+### 17.3 验证结果
+
+- 新增 `tests/integration/github-setup.test.ts`（3 项）覆盖：未配置→保存→立即启用 Device Flow 与文件/启动读取；非法值/额外字段、重复配置、预览模式拒绝；损坏、版本不支持、非法 Client ID 文件在启动时忽略。原有 auth、google-auth 测试保持通过。
+- `npm run test:github-ui` 通过：以未配置 Client ID 的 GitHub 模式启动构建产物，断言首次配置表单可见、空提交显示错误并设置 `aria-invalid`、保存合法 ID 后生成 `auth-config.json` 且 GitHub 按钮立即出现；随后完成 Device Flow、Cookie、刷新、登出、无令牌落盘、GitHub 数值 ID 数据隔离等既有断言，并输出 `docs/assets/github-setup.png`。
+- `npm run test:google-ui` 通过，确认同一登录页的 Google / Chrome 双入口、PKCE、loopback 回调、自动登录、会话保持、登出、无令牌落盘与等待超时处理未回归。
+- `npm run check` 通过（退出码 0）：typecheck、lint、format:check、Vitest、Web/服务端构建、Electron 构建与 `verify:dist`。默认测试为 **19 个测试文件、85 项：84 项通过，1 项真实 myBlog 联调用例默认跳过**；`npm audit --registry=https://registry.npmjs.org/` 为 0 个漏洞。
+- 打包验证：重新执行 `npm run dist:win` 成功，生成包含首次配置功能的新产物；在隔离的 ASCII 测试目录启动新 `win-unpacked/LoomWork.exe`（使用独立 Electron `--user-data-dir`，`WORKLOOM_AUTH_MODE=github`、无 `GITHUB_CLIENT_ID`、独立 `WORKLOOM_DATA_DIR`），验证了表单显示、空提交校验、保存后表单被 GitHub 按钮替换、`auth-config.json` 内容正确、`isPackaged=true` 且无渲染错误。期间未关闭/干扰用户正在运行的 `D:\LoomWork\LoomWork.exe`。
+- Electron 回归冒烟说明：标准 `test:electron` / `test:electron:github` / `test:electron:google` 本次因用户已运行 `D:\LoomWork\LoomWork.exe` 并占用 LoomWork 单实例锁/用户数据目录而退出（日志显示 Electron 进程被单实例逻辑退出，缓存目录访问被占用）；因此本轮未完成这三项标准冒烟，上一轮通过记录见第 15.5 节。新功能在浏览器层冒烟与独立用户目录的打包 Electron 冒烟中通过。NSIS 安装/卸载机制已在第 16 节验证；为避免影响正在运行的用户应用，本轮未重复执行 NSIS 安装测试。
+- 重新打包后的桌面副本 `C:\Users\qqq\Desktop\LoomWork-Install\` 已更新，两个文件均已提升为 Medium 完整性标签（避免 16.2 的安装失败问题复现）：
+
+| 新产物 | 大小 | SHA-256 |
+| --- | --- | --- |
+| `LoomWork-0.1.0-win-x64-setup.exe` | 126,798,261 字节（120.9 MiB） | `44AC25DE5D61705C171DBFEF4442A827F36B125CEB88CE7233C0759917480488` |
+| `LoomWork-0.1.0-win-x64.zip` | 161,078,230 字节（153.6 MiB） | `D87B86DF5B6BB8AA536881AB798C34C226DA213EF43149D0F345F66D00564674` |

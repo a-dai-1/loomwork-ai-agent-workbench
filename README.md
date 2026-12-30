@@ -86,21 +86,31 @@ npm run build && npm run start:demo   # built single service, open http://127.0.
 
 ### 3. Enable GitHub sign-in
 
+Choose the in-app setup form (recommended for local desktop use) or environment configuration (useful for deployment automation).
+
+**Option A — configure on the login page**
+
+1. Create a GitHub OAuth App under **Settings → Developer settings → OAuth Apps** and enable **Device Flow**. LoomWork uses only the public **Client ID**; no Client Secret or callback redirect is needed.
+2. Start LoomWork normally (not preview/demo mode) without a non-empty `GITHUB_CLIENT_ID`.
+3. On the login page, paste the Client ID into **GitHub Client ID** and choose **Save and enable GitHub sign-in**. The value is validated, written atomically to `<dataDir>/auth-config.json`, and applied immediately; no restart is required. The form is shown in [github-setup.png](./docs/assets/github-setup.png).
+
+**Option B — configure with environment variables**
+
+Create the OAuth App as described above (or use an existing one) and enable **Device Flow**. Then:
+
 1. Create your local environment file from the template:
 
    ```bash
    cp .env.example .env
    ```
 
-2. Create a GitHub OAuth App under **Settings → Developer settings → OAuth Apps**.
-3. Enable **Device flow** for the app. LoomWork does not use a client secret or a callback redirect.
-4. Copy the public **Client ID** from the OAuth App into `.env`:
+2. Copy the public **Client ID** from the OAuth App into `.env`:
 
    ```bash
    GITHUB_CLIENT_ID=your_public_client_id
    ```
 
-5. Start normally:
+3. Start normally:
 
    ```bash
    npm run dev                                  # Electron window + Vite + API
@@ -110,7 +120,7 @@ npm run build && npm run start:demo   # built single service, open http://127.0.
    npm run build && npm start
    ```
 
-The app requests only the `read:user` scope. The GitHub access token is used once to read the public profile and is never returned to the browser, written to disk, or kept after sign-in. In the desktop app, the Device Flow verification link opens in your system browser. The Device Flow protocol and local session handling are covered against a local fake GitHub upstream; **real GitHub authorization requires your own public Client ID** — no Client ID or secret is shipped in the repository. See [`.env.example`](./.env.example) for every option.
+The app requests only the `read:user` scope. The GitHub access token is used once to read the public profile and is never returned to the browser, written to disk, or kept after sign-in. In the desktop app, the Device Flow verification link opens in your system browser. A non-empty `GITHUB_CLIENT_ID` in the environment or `.env` takes precedence over the page-saved value. The saved Client ID is public and stored in `<dataDir>/auth-config.json`; that file contains no client secret or access token. To change a page-saved ID later, edit or remove `auth-config.json` — the setup form is offered only while no Client ID is configured. The Device Flow protocol, first-run form, file persistence, and local session handling are covered against a local fake GitHub upstream; **real GitHub authorization requires your own public Client ID** — no Client ID or secret is shipped in the repository. See [`.env.example`](./.env.example) for every option.
 
 ### 4. Enable Chrome / Google sign-in (optional)
 
@@ -175,7 +185,7 @@ The first build downloads the Electron runtime and NSIS/winCodeSign tooling. If 
 
 Artifacts are **unsigned** by default. Windows SmartScreen may warn, and macOS Gatekeeper requires a Developer ID signature and notarization before regular distribution. Supply your own credentials through electron-builder's standard environment variables: `CSC_LINK` and `CSC_KEY_PASSWORD` for a Windows `.pfx` or macOS `Developer ID Application` certificate, plus Apple notarization credentials such as `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, and `APPLE_TEAM_ID` (or App Store Connect API key variables) when releasing. Certificates, credentials, signing scripts, and publishing tokens are not included in the repository.
 
-Configuration is not baked into the installer. The desktop main process reads process environment variables and a `.env` file from its working directory; for an installed build, set `GITHUB_CLIENT_ID` and any optional Google credentials as system/user environment variables (or launch it from a folder containing `.env`). For a local demo of a packaged build, set `WORKLOOM_AUTH_MODE=demo` (and optionally `WORKLOOM_DATA_DIR`). Never place real credentials in the repository, installer, or a shared build.
+Configuration is not baked into the installer. GitHub's public Client ID can be entered on the login page and is saved to `<dataDir>/auth-config.json` in the installed app's data directory (no restart needed). The desktop main process also reads process environment variables and a `.env` file from its working directory; for an installed build, set optional Google credentials as system/user environment variables (or launch it from a folder containing `.env`). A non-empty `GITHUB_CLIENT_ID` environment variable takes precedence over the saved value. For a local demo of a packaged build, set `WORKLOOM_AUTH_MODE=demo` (and optionally `WORKLOOM_DATA_DIR`). Never place real credentials in the repository, installer, or a shared build.
 
 ### If startup fails
 
@@ -197,7 +207,7 @@ Configuration is not baked into the installer. The desktop main process reads pr
 | `WORKLOOM_HOST` | `127.0.0.1` | Local listen address for the browser/single-service mode. The desktop shell always binds a random loopback port. |
 | `WORKLOOM_PORT` | `8787` | Local service port for the browser/single-service mode; the desktop shell picks a free loopback port |
 | `WORKLOOM_DATA_DIR` | Electron user data directory (desktop) / `~/.workloom` (web) | Persistent JSON data directory. Relative paths resolve from the process working directory |
-| `GITHUB_CLIENT_ID` | unset | Public GitHub OAuth App Client ID; Device Flow must be enabled |
+| `GITHUB_CLIENT_ID` | unset | Public GitHub OAuth App Client ID (Device Flow enabled). A non-empty value takes precedence over the login-page setup saved in `auth-config.json` |
 | `GOOGLE_CLIENT_ID` | unset | Public Google OAuth Desktop app Client ID; enables Chrome / Google sign-in on the login page |
 | `GOOGLE_CLIENT_SECRET` | unset | Optional client secret for Google Desktop app token exchange; read only from local env/.env, never returned to the browser or stored in user data |
 | `WORKLOOM_AUTH_MODE` | `github` | Set to `demo` only for local preview |
@@ -254,6 +264,7 @@ The built-in server is in-process and its definition is not stored as an externa
 ├── meta.json
 ├── users.json
 ├── sessions.json                  # SHA-256 token hashes only
+├── auth-config.json               # page-configured public GitHub Client ID (no secrets)
 └── users/
     └── gh-<githubId>/
         ├── providers.json         # includes local API keys
@@ -282,6 +293,7 @@ In the packaged-style desktop launch, `<dataDir>` defaults to the Electron `user
 - Connector writes show a field-level approval preview, re-check the resource before writing, and read back the result. Fields that cannot be mapped to a readable response stay unverified and are not rollback-enabled. Failed write attempts are audited with an explicit unconfirmed outcome rather than being reported as successful.
 - The internal tool-use policy is enforced by runtime controls (approval, timeouts, iteration limits, result truncation), not by prompt text alone. The client bundle is scanned in CI to ensure that policy text is absent.
 - The local service applies Host allowlisting, Origin/`Sec-Fetch-Site` checks on mutations, a 1 MB JSON limit, HttpOnly/SameSite cookies, no-store API responses, and a production CSP. There is no CORS opt-in.
+- The login page can save a public GitHub Client ID only while GitHub is unconfigured. The value is validated and written atomically to `auth-config.json`; a non-empty environment value takes precedence, and no client secret or access token is accepted or stored.
 - The Electron renderer is sandboxed with context isolation and no Node integration. The preload exposes only frozen runtime metadata. The main process blocks cross-origin navigation and opens external links in the system browser (Google authorization URLs prefer installed Chrome, falling back to the default browser); there is no arbitrary IPC or filesystem bridge.
 - Do not expose the local service directly to the internet. For team deployment, terminate TLS at a trusted reverse proxy, set `WORKLOOM_COOKIE_SECURE=true`, and review [SECURITY.md](./SECURITY.md).
 
@@ -300,9 +312,10 @@ npm run test:electron:github # Electron Device Flow login smoke against a local 
 npm run test:electron:google # Electron Chrome / Google login smoke against a local fake upstream; requires desktop:build and a display
 ```
 
-The default suite currently runs 18 test files and 82 tests: 81 pass and the optional live-myBlog fixture is skipped unless enabled (it passes separately when myBlog is running). The automated suite covers:
+The default suite currently runs 19 test files and 85 tests: 84 pass and the optional live-myBlog fixture is skipped unless enabled (it passes separately when myBlog is running). The automated suite covers:
 
 - GitHub Device Flow against a local fake upstream, pending polls, HttpOnly cookies, logout, and no token persistence
+- GitHub login-page setup: Client ID validation, atomic persistence in `auth-config.json`, environment-variable precedence, immediate Device Flow enablement, repeat-setup blocking, preview-mode refusal, and corrupt-file fallback
 - User isolation and cross-user denial for providers, MCP, skills, conversations, approvals, and runs
 - Atomic JSON writes, corruption handling, and traversal guards
 - OpenAI SSE parsing with fragmented chunks, reasoning, incremental tool calls, non-stream fallback, and reasoning-effort retry
@@ -321,7 +334,7 @@ The default suite currently runs 18 test files and 82 tests: 81 pass and the opt
 
 `npm run test:myblog` runs the optional live connector test against a local myBlog backend (`127.0.0.1:3002`). It signs a short-lived token in memory from that backend's local `.env`, enables the imported read/update capabilities, reads a temporary draft article, updates its title through the Agent approval flow, verifies the real API response, rolls the title back, and removes the temporary row. The myBlog version used for verification currently fails its own `POST /api/blog/create` because `posts.postsId` has no default/auto-increment; the test fixture therefore inserts its own uniquely identified draft row directly and deletes exactly that row. No myBlog source, schema, or existing article is changed. The live test is skipped in `npm test` unless `LOOMWORK_MYBLOG_LIVE=1`.
 
-`npm run test:github-ui` starts the built app in GitHub mode (not demo, with Google unconfigured) against a local fake GitHub upstream and drives the login page: active GitHub entry, visible but disabled Chrome entry with a setup hint, one-time code and verification link, an `authorization_pending` retry, automatic sign-in, HttpOnly session cookie, reload persistence, logout, no access token in `sessions.json`, and data keyed by the numeric GitHub ID. It also checks the upstream request headers real GitHub requires. This is the UI-level contract test for Device Flow; **real GitHub authorization still requires a deployment-supplied public Client ID**.
+`npm run test:github-ui` starts the built app in GitHub mode (not demo, with Google unconfigured and no Client ID) against a local fake GitHub upstream and drives the login page: first-run GitHub setup form, invalid Client ID feedback, saving the Client ID to `auth-config.json`, the GitHub entry appearing immediately, visible but disabled Chrome entry with a setup hint, one-time code and verification link, an `authorization_pending` retry, automatic sign-in, HttpOnly session cookie, reload persistence, logout, no access token in `sessions.json`, and data keyed by the numeric GitHub ID. It writes [github-setup.png](./docs/assets/github-setup.png) and checks the upstream request headers real GitHub requires. This is the UI-level contract test for Device Flow and first-run setup; **real GitHub authorization still requires a deployment-supplied public Client ID**.
 
 `npm run test:google-ui` starts the app in non-demo mode with GitHub and a local fake Google upstream configured. It verifies both **Continue with GitHub** and **Continue with Chrome** are shown, clicking Chrome sign-in opens the Google authorization page in a new browser tab, the loopback callback succeeds, the original page signs in automatically, the session cookie is HttpOnly/SameSite=Lax, reload and logout behave correctly, and the PKCE verifier, redirect URI, token and userinfo requests match the contract. It also checks that `sessions.json` has no access token and that data is scoped by Google `sub`. It then simulates an authorization page that never completes, asserting that the wait timeout closes the waiting panel, shows the timeout hint, restores the Chrome button, exchanges no tokens, and creates no session; it writes [google-login-timeout.png](./docs/assets/google-login-timeout.png). It never contacts real Google.
 

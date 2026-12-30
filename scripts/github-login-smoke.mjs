@@ -79,7 +79,7 @@ const appProcess = spawn(process.execPath, ['--enable-source-maps', 'dist/server
     WORKLOOM_PORT: String(port),
     WORKLOOM_WEB_DIST: path.join(root, 'dist', 'web'),
     WORKLOOM_COOKIE_SECURE: 'false',
-    GITHUB_CLIENT_ID: CLIENT_ID,
+    GITHUB_CLIENT_ID: '',
     GITHUB_OAUTH_BASE: fake.state.baseUrl,
     GITHUB_API_BASE: fake.state.baseUrl,
     GOOGLE_CLIENT_ID: '',
@@ -142,16 +142,37 @@ try {
 
   await page.goto(baseUrl, { waitUntil: 'networkidle' });
 
-  // GitHub mode must show the real Device Flow entry, never demo profiles.
-  const githubButton = page.getByRole('button', { name: 'Continue with GitHub' });
-  await githubButton.waitFor();
+  // A fresh GitHub-mode install starts with the setup form, never demo profiles.
+  await page.getByRole('heading', { name: 'GitHub sign-in is not configured' }).waitFor();
   assert(
     (await page.locator('.demo-profile').count()) === 0,
     'GitHub mode must not render local preview profiles',
   );
+  await page.screenshot({ path: path.join(assetsDir, 'github-setup.png') });
+
+  const githubClientInput = page.getByLabel('GitHub Client ID');
+  await page.getByRole('button', { name: 'Save and enable GitHub sign-in' }).click();
+  await page.getByText(/Enter a valid GitHub Client ID/).waitFor();
+  assert(
+    (await githubClientInput.getAttribute('aria-invalid')) === 'true',
+    'invalid setup submits must mark the Client ID field',
+  );
+  await githubClientInput.fill(CLIENT_ID);
+  await page.getByRole('button', { name: 'Save and enable GitHub sign-in' }).click();
+
+  // After saving, the real Device Flow entry replaces the setup form.
+  const githubButton = page.getByRole('button', { name: 'Continue with GitHub' });
+  await githubButton.waitFor();
+  const savedAuthConfig = JSON.parse(
+    await readFile(path.join(dataDir, 'auth-config.json'), 'utf8'),
+  );
+  assert(
+    savedAuthConfig.schemaVersion === 1 && savedAuthConfig.github?.clientId === CLIENT_ID,
+    'saving the login page form must persist the Client ID to auth-config.json',
+  );
   assert(
     (await page.getByText('GitHub sign-in is not configured').count()) === 0,
-    'GitHub mode should recognize the configured Client ID',
+    'GitHub mode should recognize the page-configured Client ID',
   );
   const unconfiguredChrome = page.getByRole('button', { name: 'Continue with Chrome' });
   await unconfiguredChrome.waitFor();
@@ -243,7 +264,7 @@ try {
   assert(pageErrors.length === 0, `browser reported errors: ${pageErrors.join(' | ')}`);
 
   console.log(
-    'GitHub login UI smoke passed: configured GitHub entry, disabled Chrome entry with setup hint, one-time code, external verification link, pending polls, session cookie, reload persistence, logout, no token persisted.',
+    'GitHub login UI smoke passed: first-run setup form, Client ID validation, auth-config.json persistence, immediate GitHub entry, disabled Chrome entry with setup hint, one-time code, external verification link, pending polls, session cookie, reload persistence, logout, no token persisted.',
   );
 } catch (error) {
   console.error(error instanceof Error ? (error.stack ?? error.message) : String(error));

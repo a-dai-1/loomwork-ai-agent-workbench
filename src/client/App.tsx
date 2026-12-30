@@ -64,6 +64,12 @@ export default function App() {
     setAuth({ status: 'authenticated', user, authConfig });
   };
 
+  const handleAuthConfigChange = (authConfig: AuthConfig): void => {
+    setAuth((current) =>
+      current.status === 'unauthorized' ? { ...current, authConfig } : current,
+    );
+  };
+
   const handleSignedOut = (): void => {
     if (auth.status === 'authenticated') {
       setAuth({ status: 'unauthorized', authConfig: auth.authConfig });
@@ -91,7 +97,11 @@ export default function App() {
           </div>
         )}
         {auth.status === 'unauthorized' && (
-          <LoginPage authConfig={auth.authConfig} onAuthenticated={handleAuthenticated} />
+          <LoginPage
+            authConfig={auth.authConfig}
+            onAuthenticated={handleAuthenticated}
+            onAuthConfigChange={handleAuthConfigChange}
+          />
         )}
         {auth.status === 'authenticated' && <ChatPage key={auth.user.id} />}
       </main>

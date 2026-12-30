@@ -175,8 +175,10 @@
 1. `POST /api/auth/github/start`：服务端调用 `POST {GITHUB_OAUTH_BASE}/login/device/code`，参数 `client_id`、`scope=read:user`；保存 `device_code` 于内存 flow 表（5–15 分钟过期）；仅返回 `flowId`、`userCode`、`verificationUri`、`expiresIn`、`interval`。
 2. `POST /api/auth/github/poll`：服务端用 `flowId` 找到 `device_code`，调用 `POST {GITHUB_OAUTH_BASE}/login/oauth/access_token`（`grant_type=urn:ietf:params:oauth:grant-type:device_code`）；处理 `authorization_pending`、`slow_down`、`expired_token`、`access_denied`。成功后调用 `GET {GITHUB_API_BASE}/user`，要求返回数字 `id`。
 3. 创建/更新用户、生成随机会话令牌、保存摘要、设置 Cookie、返回公开用户资料与认证选项。
-4. Client ID 是公开标识，不是密钥；本项目不使用 Client Secret。部署者必须在 GitHub OAuth App 中启用 Device Flow。
-5. 为便于测试，`GITHUB_OAUTH_BASE` / `GITHUB_API_BASE` 可配置；生产必须为 GitHub 官方 HTTPS 地址。
+4. `PUT /api/auth/github/config`（登录页首次配置）：仅在 `authMode=github` 且当前没有 Client ID 时可用；校验公开 Client ID（8–128 位字母、数字或 `. _ -`），以原子 JSON 写入 `<dataDir>/auth-config.json`（`schemaVersion: 1`，文件仅含公开 Client ID），随后更新内存中的 OAuth 配置，立即启用 `/github/start` 与 `/github/poll`，无需重启。已配置时返回 409 `GITHUB_ALREADY_CONFIGURED`；demo 模式返回 403 `GITHUB_SETUP_UNAVAILABLE`；写入失败返回 500 `AUTH_CONFIG_WRITE_FAILED`。该接口与其他 `/api/auth/*` 一样受 Host 和 Origin/`Sec-Fetch-Site` 校验保护。
+5. 启动时 `loadConfig` 按“非空 `GITHUB_CLIENT_ID` 环境变量/`.env` > `auth-config.json`”的顺序解析 Client ID；缺失、损坏、不支持版本或非法 Client ID 的文件被忽略并记录通用警告，登录页回到未配置状态并可重新保存。
+6. Client ID 是公开标识，不是密钥；本项目不使用 Client Secret。部署者必须在 GitHub OAuth App 中启用 Device Flow。
+7. 为便于测试，`GITHUB_OAUTH_BASE` / `GITHUB_API_BASE` 可配置；生产必须为 GitHub 官方 HTTPS 地址。
 
 ### 4.2 Chrome / Google 登录（OAuth 2.0 Authorization Code + PKCE）
 
@@ -398,9 +400,9 @@
 | 层级 | 工具 | 覆盖重点 |
 | --- | --- | --- |
 | 单元 | Vitest | 原子 JSON、路径隔离、OpenAI SSE 解析（分片/推理/工具/JSON 兜底）、Markdown 技能解析、i18n 键一致、字号预设与归一化、密钥掩码/脱敏 |
-| 集成 | Vitest + 真实本地 HTTP + 假上游 | GitHub Device Flow 与 Google OAuth（PKCE、loopback 回调、state 单次/无效 state、取消/错误、可选 client secret、sub 隔离）、会话 Cookie、401、两用户隔离、模型服务 CRUD 与测试、MCP API、技能（初始为空、遗留内置记录过滤、CRUD、校验与隔离）、对话流与审批、真实 MCP stdio 工具调用 |
+| 集成 | Vitest + 真实本地 HTTP + 假上游 | GitHub Device Flow、登录页 GitHub Client ID 首次配置与 `auth-config.json` 持久化，以及 Google OAuth（PKCE、loopback 回调、state 单次/无效 state、取消/错误、可选 client secret、sub 隔离）、会话 Cookie、401、两用户隔离、模型服务 CRUD 与测试、MCP API、技能（初始为空、遗留内置记录过滤、CRUD、校验与隔离）、对话流与审批、真实 MCP stdio 工具调用 |
 | 构建 | `tsc --noEmit`、`vite build`、`tsup`、`tsup --config tsup.electron.config.ts` | 前后端与 Electron 主进程/预加载类型、生产构建、前端产物不含内部 MCP 策略正文 |
-| 浏览器冒烟 | Playwright Core + 无头 Chrome | demo 登录、GitHub Device Flow 登录页（假上游）、未配置 Google 时可见但禁用的 Chrome 入口与配置/凭据页提示、Chrome / Google 登录页（假上游，双入口、PKCE、自动登录、等待超时提示与恢复）、顶栏无语言下拉与无悬浮设置按钮、侧栏知识库下方的设置行及分隔线、统一自绘下拉框、六个右侧设置页（`role=region`、无弹窗遮罩/对话框、侧栏当前项高亮、页面间直接切换、移动端抽屉收起）、亮/暗主题、CN/EN、字号预设与自定义、真实 MCP 工具审批、持久化、i18n、用户隔离、移动端视口 |
+| 浏览器冒烟 | Playwright Core + 无头 Chrome | demo 登录、GitHub 首次配置表单与 `auth-config.json` 写入、GitHub Device Flow 登录页（假上游）、未配置 Google 时可见但禁用的 Chrome 入口与配置/凭据页提示、Chrome / Google 登录页（假上游，双入口、PKCE、自动登录、等待超时提示与恢复）、顶栏无语言下拉与无悬浮设置按钮、侧栏知识库下方的设置行及分隔线、统一自绘下拉框、六个右侧设置页（`role=region`、无弹窗遮罩/对话框、侧栏当前项高亮、页面间直接切换、移动端抽屉收起）、亮/暗主题、CN/EN、字号预设与自定义、真实 MCP 工具审批、持久化、i18n、用户隔离、移动端视口 |
 | 桌面冒烟 | Playwright `_electron` + 真实 Electron | 内嵌回环服务、preload 桥、桌面登录页、预览登录与聊天壳；GitHub 模式下的 Device Flow 代码页、外链交由系统浏览器、不新开窗口、自动登录与刷新保持；Google 模式下 Chrome 启动交接、回环回调、不新开窗口、自动登录与刷新保持 |
 | 手工验收 | 本地 demo 模式 + Electron / 浏览器 | 真实窗口尺寸、视觉、侧栏设置入口与下拉框、通过设置切换语言、审批弹窗、刷新/重启持久化 |
 

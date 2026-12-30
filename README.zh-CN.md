@@ -86,21 +86,31 @@ npm run build && npm run start:demo   # 构建后的单服务，打开 http://12
 
 ### 3. 接入 GitHub 登录
 
+可以在登录页直接配置（本地桌面使用推荐），也可以用环境变量配置（适合部署自动化）。
+
+**方式 A — 登录页配置**
+
+1. 在 GitHub **Settings → Developer settings → OAuth Apps** 新建 OAuth App，并开启 **Device Flow**。LoomWork 只使用公开的 **Client ID**，不需要 Client Secret 或回调地址。
+2. 以正常 GitHub 模式启动 LoomWork（不是预览/demo 模式），并确保没有设置非空的 `GITHUB_CLIENT_ID`。
+3. 在登录页填写 **GitHub Client ID**，点击 **保存并启用 GitHub 登录**。输入会校验后以原子方式写入 `<dataDir>/auth-config.json`，并立即启用 GitHub 登录，无需重启。界面见 [github-setup.png](./docs/assets/github-setup.png)。
+
+**方式 B — 环境变量配置**
+
+按上述步骤创建 OAuth App（或使用已有 App）并开启 **Device Flow**，然后：
+
 1. 从模板创建本地环境文件：
 
    ```bash
    cp .env.example .env
    ```
 
-2. 在 GitHub **Settings → Developer settings → OAuth Apps** 新建 OAuth App。
-3. 为应用开启 **Device flow**。LoomWork 不需要 Client Secret，也不使用回调地址。
-4. 把 OAuth App 中公开的 **Client ID** 填入 `.env`：
+2. 把 OAuth App 中公开的 **Client ID** 填入 `.env`：
 
    ```bash
    GITHUB_CLIENT_ID=你的公开ClientID
    ```
 
-5. 正常启动：
+3. 正常启动：
 
    ```bash
    npm run dev                                  # Electron 窗口 + Vite + API
@@ -110,7 +120,7 @@ npm run build && npm run start:demo   # 构建后的单服务，打开 http://12
    npm run build && npm start
    ```
 
-应用只申请 `read:user` 权限。GitHub access token 仅用于读取一次公开资料，不返回浏览器、不落盘、登录后即丢弃。桌面版中 Device Flow 的验证链接会通过系统浏览器打开。Device Flow 协议与本地会话链路已使用本地假 GitHub 上游完成自动化验证；**真实 GitHub 授权需要部署者提供自己的公开 Client ID**，仓库不内置任何 Client ID 或密钥。全部配置项见 [`.env.example`](./.env.example)。
+应用只申请 `read:user` 权限。GitHub access token 仅用于读取一次公开资料，不返回浏览器、不落盘、登录后即丢弃。桌面版中 Device Flow 的验证链接会通过系统浏览器打开。非空的环境变量或 `.env` 中的 `GITHUB_CLIENT_ID` 优先于登录页保存的值。页面保存的 Client ID 是公开标识，位于 `<dataDir>/auth-config.json`，文件中不包含 Client Secret 或 access token。以后如需修改页面保存的 ID，请编辑或删除 `auth-config.json`；只有尚未配置 Client ID 时登录页才显示配置表单。Device Flow 协议、首次配置表单、文件持久化与本地会话链路均已使用本地假 GitHub 上游完成自动化验证；**真实 GitHub 授权需要部署者提供自己的公开 Client ID**，仓库不内置任何 Client ID 或密钥。全部配置项见 [`.env.example`](./.env.example)。
 
 ### 4. 接入 Chrome / Google 登录（可选）
 
@@ -175,7 +185,7 @@ npm run dist:mac   # macOS x64 + arm64：dmg + zip；必须在 macOS 上运行
 
 默认产物**未签名**。Windows SmartScreen 可能提示风险，macOS Gatekeeper 在常规分发前需要 Developer ID 签名与公证。请通过 electron-builder 的标准环境变量提供你自己的凭据：Windows `.pfx` 或 macOS `Developer ID Application` 证书使用 `CSC_LINK` + `CSC_KEY_PASSWORD`；发布时进行 Apple 公证还需 `APPLE_ID`、`APPLE_APP_SPECIFIC_PASSWORD`、`APPLE_TEAM_ID`（或 App Store Connect API Key 变量）等。仓库不包含证书、凭据、签名脚本或发布令牌。
 
-配置不会写入安装包。桌面主进程读取进程环境变量与工作目录中的 `.env`；安装后的应用请通过系统/用户环境变量设置 `GITHUB_CLIENT_ID` 及可选的 Google 凭据（或从包含 `.env` 的目录启动）。在打包版本中本地体验可设置 `WORKLOOM_AUTH_MODE=demo`（可选 `WORKLOOM_DATA_DIR`）。切勿把真实凭据放入仓库、安装包或共享构建产物。
+配置不会写入安装包。GitHub 的公开 Client ID 可在登录页填写，并保存到已安装应用数据目录中的 `<dataDir>/auth-config.json`（无需重启）。桌面主进程也会读取进程环境变量与工作目录中的 `.env`；安装后的应用请通过系统/用户环境变量设置可选的 Google 凭据（或从包含 `.env` 的目录启动）。非空的 `GITHUB_CLIENT_ID` 环境变量优先于页面保存的值。在打包版本中本地体验可设置 `WORKLOOM_AUTH_MODE=demo`（可选 `WORKLOOM_DATA_DIR`）。切勿把真实凭据放入仓库、安装包或共享构建产物。
 
 ### 启动失败时
 
@@ -197,7 +207,7 @@ npm run dist:mac   # macOS x64 + arm64：dmg + zip；必须在 macOS 上运行
 | `WORKLOOM_HOST` | `127.0.0.1` | 浏览器/单服务模式的监听地址；桌面壳始终只绑定随机回环端口 |
 | `WORKLOOM_PORT` | `8787` | 浏览器/单服务模式端口；桌面壳会选取空闲回环端口 |
 | `WORKLOOM_DATA_DIR` | 桌面：Electron 用户数据目录；Web：`~/.workloom` | JSON 数据目录；相对路径相对进程工作目录解析 |
-| `GITHUB_CLIENT_ID` | 未设置 | 公开的 GitHub OAuth App Client ID；需开启 Device Flow |
+| `GITHUB_CLIENT_ID` | 未设置 | 公开的 GitHub OAuth App Client ID（需开启 Device Flow）；非空时优先于登录页写入 `auth-config.json` 的值 |
 | `GOOGLE_CLIENT_ID` | 未设置 | Google OAuth Desktop app 的公开 Client ID；设置后登录页显示 Chrome / Google 登录 |
 | `GOOGLE_CLIENT_SECRET` | 未设置 | 可选；Google Desktop app 客户端 token 交换需要的 Client Secret，只保存在本机环境或 `.env`，不返回浏览器、不落盘到用户数据 |
 | `WORKLOOM_AUTH_MODE` | `github` | 仅本地预览时设为 `demo` |
@@ -254,6 +264,7 @@ React SPA（生产为 Vite 构建产物；开发期加载 Vite 开发服务器�
 ├── meta.json
 ├── users.json
 ├── sessions.json                  # 只保存令牌 SHA-256 摘要
+├── auth-config.json               # 登录页配置的公开 GitHub Client ID（不含密钥）
 └── users/
     └── gh-<githubId>/
         ├── providers.json         # 含本地 API Key
@@ -282,6 +293,7 @@ React SPA（生产为 Vite 构建产物；开发期加载 Vite 开发服务器�
 - 连接器写入会在审批时展示字段级预览，提交前复核资源，写后回读验证。无法映射到可读响应的字段保持“未验证”，且不提供回档。写入失败会以“无法确认结果”的边界记录在审计中，不会被描述为成功。
 - 内部 MCP 策略同时由运行时控制（审批、超时、步数上限、结果截断）强制执行，不只依赖提示词；CI 扫描前端产物，确保不包含策略正文。
 - 本地服务包含 Host 白名单、状态变更请求的 Origin / `Sec-Fetch-Site` 校验、1 MB JSON 上限、HttpOnly + SameSite Cookie、API `no-store` 与生产 CSP；不开启 CORS。
+- 仅在尚未配置 GitHub 时，登录页才能保存公开的 GitHub Client ID；值会校验后原子写入 `auth-config.json`。非空环境变量优先，文件不接受也不保存 Client Secret 或 access token。
 - Electron 渲染进程启用沙箱与上下文隔离，不启用 Node 集成；preload 只暴露冻结的运行时信息；主进程阻止跨源导航并把外链交给系统浏览器打开（Google 授权 URL 优先打开系统 Chrome，找不到时回退默认浏览器），不提供任意 IPC 或文件系统桥。
 - 不要把本地服务直接暴露到互联网。团队部署请在可信反向代理后终止 TLS，设置 `WORKLOOM_COOKIE_SECURE=true`，并阅读 [SECURITY.md](./SECURITY.md)。
 
@@ -300,9 +312,10 @@ npm run test:electron:github # 本地假上游的 Electron Device Flow 登录冒
 npm run test:electron:google # 本地假上游的 Electron Chrome / Google 登录冒烟；需先执行 desktop:build，并具备图形环境
 ```
 
-默认测试套件当前包含 18 个测试文件、82 项测试：81 项通过，1 项需要本机 myBlog 的可选联调用例默认跳过（启用后在真实 myBlog 上单独通过）。自动化覆盖：
+默认测试套件当前包含 19 个测试文件、85 项测试：84 项通过，1 项需要本机 myBlog 的可选联调用例默认跳过（启用后在真实 myBlog 上单独通过）。自动化覆盖：
 
 - 本地假上游完整跑通 GitHub Device Flow、pending 轮询、HttpOnly Cookie、登出、令牌不落盘；
+- GitHub 登录页首次配置：Client ID 校验、`auth-config.json` 原子持久化、环境变量优先级、保存后立即启用 Device Flow、重复配置拦截、预览模式拒绝，以及损坏文件回退；
 - 模型服务、MCP、技能、会话、审批、运行的跨用户访问拒绝与数据隔离；
 - JSON 原子写入、损坏文件保护与路径穿越防护；
 - OpenAI SSE 分片解析、思考增量、工具调用增量聚合、非流式兜底、推理强度 400 重试；
@@ -321,7 +334,7 @@ npm run test:electron:google # 本地假上游的 Electron Chrome / Google 登�
 
 `npm run test:myblog` 是对本机 myBlog 后端（`127.0.0.1:3002`）的可选真实联调。测试在该后端的本地 `.env` 中读取 `JWT_SECRET`，在内存中签发短时令牌，启用导入的读取与更新能力，读取一篇临时草稿文章，经 Agent 审批流程修改标题，回读真实验证，再回档恢复标题并删除临时记录。验证所用的 myBlog 版本自身 `POST /api/blog/create` 因 `posts.postsId` 没有默认值/自增而返回 500；因此测试夹具直接插入一条带唯一标题的自有草稿记录，并在结束后精确删除这一条。测试不修改 myBlog 源码、表结构或既有文章。未设置 `LOOMWORK_MYBLOG_LIVE=1` 时，该测试在 `npm test` 中跳过。
 
-`npm run test:github-ui` 以 GitHub 模式（非 demo、未配置 Google）启动构建后的应用，并连接本地假 GitHub 上游，驱动登录页：GitHub 入口可用、Chrome 登录入口可见但禁用且显示配置提示、一次性代码与验证链接、`authorization_pending` 后重试、自动登录、HttpOnly 会话 Cookie、刷新后保持登录、登出、`sessions.json` 中不含 access token、按 GitHub 数字 ID 隔离数据；同时检查真实 GitHub 要求的请求头。这是 Device Flow 的界面级契约测试，**真实 GitHub 授权仍需要部署者提供公开 Client ID**。
+`npm run test:github-ui` 以 GitHub 模式（非 demo、未配置 Google 且未配置 Client ID）启动构建后的应用，并连接本地假 GitHub 上游，驱动登录页：首次 GitHub 配置表单、非法 Client ID 提示、把 Client ID 保存到 `auth-config.json`、GitHub 登录入口立即出现、Chrome 登录入口可见但禁用且显示配置提示、一次性代码与验证链接、`authorization_pending` 后重试、自动登录、HttpOnly 会话 Cookie、刷新后保持登录、登出、`sessions.json` 中不含 access token、按 GitHub 数字 ID 隔离数据；输出 [github-setup.png](./docs/assets/github-setup.png)，同时检查真实 GitHub 要求的请求头。这是 Device Flow 与首次配置的界面级契约测试，**真实 GitHub 授权仍需要部署者提供公开 Client ID**。
 
 `npm run test:google-ui` 以非 demo 模式同时配置 GitHub 与假 Google 上游，验证登录页同时显示 **Continue with GitHub** 与 **Continue with Chrome**、点击 Chrome 登录后在系统浏览器/新标签页打开 Google 授权页、回环回调成功、原页面自动登录、HttpOnly/SameSite=Lax Cookie、刷新保持登录、登出，以及 PKCE verifier、redirect URI、token 与 userinfo 请求契约；同时检查 `sessions.json` 不包含 access token、数据按 Google `sub` 归属。它还模拟授权页一直不返回授权结果，断言等待超时后关闭等待面板、显示超时提示、恢复 Chrome 登录按钮、不交换 token、不创建会话，并输出 [google-login-timeout.png](./docs/assets/google-login-timeout.png)。它不会访问真实 Google。
 

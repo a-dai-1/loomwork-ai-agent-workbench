@@ -43,3 +43,7 @@ export function usersFilePath(dataDir: string): string {
 export function sessionsFilePath(dataDir: string): string {
   return safeJoin(path.resolve(dataDir), 'sessions.json');
 }
+
+export function authConfigFilePath(dataDir: string): string {
+  return safeJoin(path.resolve(dataDir), 'auth-config.json');
+}

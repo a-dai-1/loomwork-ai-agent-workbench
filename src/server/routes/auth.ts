@@ -15,11 +15,26 @@ import {
   setSessionCookie,
 } from '../auth/middleware';
 import { publicUser } from '../auth/user-store';
+import { saveStoredGitHubClientId } from '../auth/config-store';
 import { getAuthConfig, type AppServices } from '../services';
 import { parseInput } from '../validation';
+import {
+  GITHUB_CLIENT_ID_MAX_LENGTH,
+  isValidGitHubClientId,
+  normalizeGitHubClientId,
+} from '../../shared/auth-config';
 
 const pollSchema = z.object({ flowId: z.string().uuid() }).strict();
 const demoLoginSchema = z.object({ profile: z.string().min(1).max(40) }).strict();
+const githubSetupSchema = z
+  .object({
+    clientId: z
+      .string()
+      .max(GITHUB_CLIENT_ID_MAX_LENGTH * 2)
+      .transform((value) => normalizeGitHubClientId(value))
+      .refine((value) => isValidGitHubClientId(value)),
+  })
+  .strict();
 
 function googleCallbackPage(kind: 'success' | 'cancelled' | 'invalid' | 'error'): string {
   const copy =
@@ -83,6 +98,35 @@ export function createAuthRouter(services: AppServices): Router {
   };
 
   router.get('/config', (_req, res) => {
+    res.json(authConfig());
+  });
+
+  router.put('/github/config', async (req, res) => {
+    if (services.config.authMode !== 'github') {
+      throw new AppError(
+        'GITHUB_SETUP_UNAVAILABLE',
+        403,
+        'GitHub sign-in setup is not available in preview mode.',
+      );
+    }
+    if (services.config.github.clientId) {
+      throw new AppError('GITHUB_ALREADY_CONFIGURED', 409, 'GitHub sign-in is already configured.');
+    }
+    const { clientId } = parseInput(githubSetupSchema, req.body);
+    try {
+      await saveStoredGitHubClientId(services.config.dataDir, clientId);
+    } catch (error) {
+      console.warn(
+        `[auth] Could not save GitHub sign-in settings: ${error instanceof Error ? error.message : 'unknown error'}`,
+      );
+      throw new AppError(
+        'AUTH_CONFIG_WRITE_FAILED',
+        500,
+        'Could not save GitHub sign-in settings.',
+      );
+    }
+    services.config.github.clientId = clientId;
+    services.github.configure(clientId);
     res.json(authConfig());
   });
 

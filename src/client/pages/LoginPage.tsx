@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowRight, Check, Copy, ExternalLink, KeyRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { isValidGitHubClientId } from '@shared/auth-config';
 import type {
   AuthConfig,
   DeviceFlowPollResult,
@@ -20,6 +21,7 @@ import { Spinner } from '@/components/Spinner';
 interface LoginPageProps {
   authConfig: AuthConfig;
   onAuthenticated: (user: PublicUser, authConfig: AuthConfig) => void;
+  onAuthConfigChange: (authConfig: AuthConfig) => void;
 }
 
 type NoticeKind =
@@ -49,7 +51,11 @@ const NOTICE_KEYS: Record<NoticeKind, string> = {
 
 const GOOGLE_CONSOLE_URL = 'https://console.cloud.google.com/apis/credentials';
 
-export default function LoginPage({ authConfig, onAuthenticated }: LoginPageProps) {
+export default function LoginPage({
+  authConfig,
+  onAuthenticated,
+  onAuthConfigChange,
+}: LoginPageProps) {
   const { t } = useTranslation();
   const toast = useToast();
   const [flow, setFlow] = useState<DeviceFlowStart | null>(null);
@@ -59,6 +65,9 @@ export default function LoginPage({ authConfig, onAuthenticated }: LoginPageProp
   const [notice, setNotice] = useState<NoticeKind | null>(null);
   const [copied, setCopied] = useState(false);
   const [demoBusy, setDemoBusy] = useState<string | null>(null);
+  const [githubClientId, setGithubClientId] = useState('');
+  const [githubSetupSaving, setGithubSetupSaving] = useState(false);
+  const [githubSetupError, setGithubSetupError] = useState<string | null>(null);
   const generationRef = useRef(0);
   const timerRef = useRef<number | null>(null);
   const flowTimeoutRef = useRef<number | null>(null);
@@ -87,6 +96,30 @@ export default function LoginPage({ authConfig, onAuthenticated }: LoginPageProp
     },
     [],
   );
+
+  const saveGithubConfig = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
+    event.preventDefault();
+    if (githubSetupSaving) return;
+    const clientId = githubClientId.trim();
+    if (!isValidGitHubClientId(clientId)) {
+      setGithubSetupError(t('login.githubClientIdInvalid'));
+      return;
+    }
+    setGithubSetupError(null);
+    setGithubSetupSaving(true);
+    try {
+      const nextConfig = await api<AuthConfig>('/auth/github/config', {
+        method: 'PUT',
+        body: { clientId },
+      });
+      setGithubClientId('');
+      onAuthConfigChange(nextConfig);
+    } catch (error) {
+      setGithubSetupError(describeError(t, error));
+    } finally {
+      setGithubSetupSaving(false);
+    }
+  };
 
   const beginGithub = async (): Promise<void> => {
     if (!authConfig.githubEnabled || starting || googleStarting) return;
@@ -438,14 +471,63 @@ export default function LoginPage({ authConfig, onAuthenticated }: LoginPageProp
                 <p className="login-card__hint">{t('login.githubHint')}</p>
               </>
             ) : (
-              <div className="github-setup">
+              <form
+                className="github-setup github-setup--form"
+                onSubmit={(event) => void saveGithubConfig(event)}
+                noValidate
+              >
                 <span className="github-setup__icon">
                   <GithubMark />
                 </span>
                 <h3>{t('login.githubUnavailableTitle')}</h3>
                 <p>{t('login.githubUnavailableBody')}</p>
-                <code>GITHUB_CLIENT_ID=your_client_id</code>
-              </div>
+                <label className="github-setup__label" htmlFor="github-client-id">
+                  {t('login.githubClientIdLabel')}
+                </label>
+                <input
+                  id="github-client-id"
+                  className="input input--mono github-setup__input"
+                  type="text"
+                  name="githubClientId"
+                  value={githubClientId}
+                  onChange={(event) => setGithubClientId(event.target.value)}
+                  placeholder={t('login.githubClientIdPlaceholder')}
+                  autoComplete="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  aria-describedby="github-setup-help"
+                  aria-invalid={githubSetupError ? true : undefined}
+                  required
+                  disabled={githubSetupSaving}
+                />
+                <p id="github-setup-help" className="github-setup__help">
+                  {t('login.githubSetupHelp')}
+                </p>
+                {githubSetupError && (
+                  <p className="github-setup__error" role="alert">
+                    {githubSetupError}
+                  </p>
+                )}
+                <button
+                  type="submit"
+                  className="login-submit github-setup__submit"
+                  disabled={githubSetupSaving}
+                >
+                  {githubSetupSaving ? <Spinner size="sm" /> : <GithubMark />}
+                  <span>
+                    {githubSetupSaving ? t('login.githubSetupSaving') : t('login.githubSetupSave')}
+                  </span>
+                </button>
+                <a
+                  className="github-setup__link"
+                  href="https://github.com/settings/applications/new"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <span>{t('login.githubSetupCreateApp')}</span>
+                  <ExternalLink size={13} aria-hidden="true" />
+                </a>
+              </form>
             )}
             <div className="login-divider">
               <span>{t('login.or')}</span>

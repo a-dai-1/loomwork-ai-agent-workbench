@@ -24,7 +24,7 @@ To build distributable packages, run `npm run dist:win` on Windows (x64 NSIS ins
 
 If the Electron binary installed under `node_modules` cannot run from your workspace, set `LOOMWORK_ELECTRON_PATH` in `.env` (or the environment) to a trusted Electron 45 executable. The desktop launcher and all Electron smoke tests read the same override. On Windows, keep that runtime under an ASCII-only path when the checkout path contains non-ASCII characters. Port `8787` is shared by the development API and browser single-service mode, so stop an older LoomWork server before starting another one.
 
-To test GitHub sign-in locally, copy `.env.example` to `.env`, set `GITHUB_CLIENT_ID` to an OAuth App with Device Flow enabled, and run `npm run dev` (desktop) or `npm run dev:web` (browser). Do not commit `.env`. The repository ships no Client ID or client secret.
+To test GitHub sign-in locally, run `npm run dev` (desktop) or `npm run dev:web` (browser) with `GITHUB_CLIENT_ID` unset/empty and use the login-page setup form; the public Client ID is saved to `<dataDir>/auth-config.json` and applied immediately. Alternatively, copy `.env.example` to `.env` and set `GITHUB_CLIENT_ID` to an OAuth App with Device Flow enabled; a non-empty environment value takes precedence. Do not commit `.env`, a real `auth-config.json`, or any client secret. The repository ships no Client ID or client secret.
 
 ## Quality gates
 

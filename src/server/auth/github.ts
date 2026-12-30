@@ -69,6 +69,10 @@ export class GitHubOAuthService {
     return this.config.clientId.length > 0;
   }
 
+  configure(clientId: string): void {
+    this.config.clientId = clientId;
+  }
+
   private async postForm(url: string, body: URLSearchParams): Promise<Response> {
     try {
       return await fetch(url, {
