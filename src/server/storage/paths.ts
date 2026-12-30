@@ -1,11 +1,11 @@
 import path from 'node:path';
 
-const STORAGE_KEY_PATTERN = /^(gh-\d{1,30}|demo-[a-z0-9-]{1,40})$/;
+export const LEGACY_STORAGE_KEY_PATTERN = /^(gh-\d{1,30}|demo-[a-z0-9-]{1,40})$/;
 const CONVERSATION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-export function assertStorageKey(storageKey: string): string {
-  if (!STORAGE_KEY_PATTERN.test(storageKey)) {
-    throw new Error('Invalid storage key');
+export function assertLegacyStorageKey(storageKey: string): string {
+  if (!LEGACY_STORAGE_KEY_PATTERN.test(storageKey)) {
+    throw new Error('Invalid legacy storage key');
   }
   return storageKey;
 }
@@ -27,23 +27,23 @@ export function safeJoin(baseDir: string, ...segments: string[]): string {
   return resolved;
 }
 
-export function userDataRoot(dataDir: string, storageKey: string): string {
-  assertStorageKey(storageKey);
-  return safeJoin(path.resolve(dataDir), 'users', storageKey);
+export function workspaceDataRoot(dataDir: string): string {
+  return safeJoin(path.resolve(dataDir), 'workspace');
+}
+
+export function legacyUsersRoot(dataDir: string): string {
+  return safeJoin(path.resolve(dataDir), 'users');
+}
+
+export function legacyUserDataRoot(dataDir: string, storageKey: string): string {
+  assertLegacyStorageKey(storageKey);
+  return safeJoin(legacyUsersRoot(dataDir), storageKey);
+}
+
+export function legacyUsersFilePath(dataDir: string): string {
+  return safeJoin(path.resolve(dataDir), 'users.json');
 }
 
 export function metaFilePath(dataDir: string): string {
   return safeJoin(path.resolve(dataDir), 'meta.json');
-}
-
-export function usersFilePath(dataDir: string): string {
-  return safeJoin(path.resolve(dataDir), 'users.json');
-}
-
-export function sessionsFilePath(dataDir: string): string {
-  return safeJoin(path.resolve(dataDir), 'sessions.json');
-}
-
-export function authConfigFilePath(dataDir: string): string {
-  return safeJoin(path.resolve(dataDir), 'auth-config.json');
 }

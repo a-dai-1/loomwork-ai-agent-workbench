@@ -1,42 +1,6 @@
 import type { ConnectorActionPreview } from './connectors';
 
 export type Locale = 'zh-CN' | 'en-US';
-export type AuthProvider = 'github' | 'demo';
-
-export interface PublicUser {
-  id: string;
-  provider: AuthProvider;
-  login: string;
-  name: string;
-  avatarUrl: string | null;
-}
-
-export interface DemoProfile {
-  key: string;
-  login: string;
-  name: string;
-}
-
-export interface AuthConfig {
-  githubEnabled: boolean;
-  demoEnabled: boolean;
-  demoProfiles: DemoProfile[];
-}
-
-export interface DeviceFlowStart {
-  flowId: string;
-  userCode: string;
-  verificationUri: string;
-  expiresIn: number;
-  interval: number;
-}
-
-export type DeviceFlowPollResult =
-  | { status: 'pending' }
-  | { status: 'slow_down'; interval: number }
-  | { status: 'expired' }
-  | { status: 'denied' }
-  | { status: 'authenticated'; user: PublicUser; authConfig: AuthConfig };
 
 export interface ModelProviderView {
   id: string;
@@ -67,7 +31,7 @@ export interface McpToolInfo {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
-  /** For built-in tools: the current per-user approval choice. */
+  /** For built-in tools: the saved approval choice. */
   requiresApproval?: boolean;
 }
 

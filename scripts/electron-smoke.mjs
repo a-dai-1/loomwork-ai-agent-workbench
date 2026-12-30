@@ -9,6 +9,7 @@ import { resolveElectronBinary } from './electron-binary.mjs';
 const root = process.cwd();
 const assetsDir = path.join(root, 'docs', 'assets');
 const dataDir = path.join(root, '.data', 'electron-smoke');
+const userDataDir = path.join(root, '.data', 'electron-smoke-profile');
 const executablePath = resolveElectronBinary();
 
 function assert(condition, message) {
@@ -27,11 +28,12 @@ assert(
 
 await mkdir(assetsDir, { recursive: true });
 await rm(dataDir, { recursive: true, force: true });
+await rm(userDataDir, { recursive: true, force: true });
+await mkdir(userDataDir, { recursive: true });
 
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
 delete env.LOOMWORK_DEV_SERVER_URL;
-env.WORKLOOM_AUTH_MODE = 'demo';
 env.WORKLOOM_DATA_DIR = dataDir;
 env.ELECTRON_DISABLE_SECURITY_WARNINGS = 'true';
 
@@ -40,7 +42,7 @@ const pageErrors = [];
 try {
   app = await electron.launch({
     executablePath,
-    args: ['.'],
+    args: ['.', `--user-data-dir=${userDataDir}`, '--lang=en-US'],
     cwd: root,
     env,
     timeout: 60_000,
@@ -48,12 +50,11 @@ try {
   const page = await app.firstWindow({ timeout: 60_000 });
   page.on('console', (message) => {
     if (message.type() !== 'error') return;
-    if (message.text().includes('status of 401')) return;
     pageErrors.push(`console: ${message.text()}`);
   });
   page.on('pageerror', (error) => pageErrors.push(`pageerror: ${error.message}`));
 
-  await page.getByRole('button', { name: /Alex Chen/ }).waitFor({ timeout: 20_000 });
+  await page.locator('.chat-welcome').waitFor({ timeout: 20_000 });
   const bridge = await page.evaluate(() => window.loomworkDesktop ?? null);
   assert(bridge?.isElectron === true, 'preload bridge was not exposed');
   assert(Boolean(bridge?.versions?.electron), 'Electron version missing from bridge');
@@ -64,10 +65,17 @@ try {
   assert((await page.title()) === 'LoomWork', 'unexpected window title');
   const name = await app.evaluate(({ app: electronApp }) => electronApp.getName());
   assert(name === 'LoomWork', `unexpected application name: ${name}`);
-  await page.screenshot({ path: path.join(assetsDir, 'desktop-login.png') });
-
-  await page.getByRole('button', { name: /Alex Chen/ }).click();
-  await page.locator('.chat-welcome').waitFor();
+  const actualUserData = await app.evaluate(({ app: electronApp }) =>
+    electronApp.getPath('userData'),
+  );
+  assert(
+    actualUserData.toLowerCase() === userDataDir.toLowerCase(),
+    `Electron userData was not isolated: ${actualUserData}`,
+  );
+  assert(
+    (await page.locator('.login-overlay, .login-card, .app-header__logout').count()) === 0,
+    'the desktop app must open without sign-in controls',
+  );
   assert(
     (await page
       .locator('.chat-sidebar__footer .chat-mcp-btn:not(.chat-sidebar__settings-btn)')
@@ -92,7 +100,7 @@ try {
 
   assert(pageErrors.length === 0, `renderer reported errors: ${pageErrors.join(' | ')}`);
   console.log(
-    `Electron smoke passed (Electron ${bridge.versions.electron}): embedded service, preload bridge, desktop login, chat shell.`,
+    `Electron smoke passed (Electron ${bridge.versions.electron}): embedded service, preload bridge, direct local workspace, chat shell.`,
   );
 } catch (error) {
   console.error(error instanceof Error ? (error.stack ?? error.message) : String(error));
@@ -101,4 +109,5 @@ try {
 } finally {
   if (app) await app.close().catch(() => undefined);
   await rm(dataDir, { recursive: true, force: true }).catch(() => undefined);
+  await rm(userDataDir, { recursive: true, force: true }).catch(() => undefined);
 }

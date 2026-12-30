@@ -18,7 +18,7 @@ import {
   type FakeModelRequest,
 } from '../helpers/fake-openai';
 import { FAKE_API_TOKENS, FakeConnectorApi, fakeItemsSpec } from '../helpers/fake-connector-api';
-import { TestClient, loginDemo, streamChatAs } from '../helpers/http';
+import { TestClient, streamChatAs } from '../helpers/http';
 import { createTestHarness } from '../helpers/test-app';
 
 const cleanup: Array<() => Promise<void>> = [];
@@ -49,10 +49,9 @@ async function setupConnector(
   cleanup.push(() => upstream.close());
   const fake = await new FakeOpenAI().start();
   cleanup.push(() => fake.close());
-  const harness = await createTestHarness({ authMode: 'demo' });
+  const harness = await createTestHarness();
   cleanup.push(harness.close);
   const client = new TestClient(harness.baseUrl);
-  await loginDemo(client, 'alex');
   const provider = await client.post<ProvidersState>('/api/providers', {
     name: 'Connector Model',
     baseUrl: fake.baseUrl,
@@ -163,7 +162,6 @@ describe('Connector gateway through the Agent tool surface', () => {
     const { client, connector, listCapability, getCapability, writeCapability, token, fake } =
       setup;
     const other = new TestClient(client.baseUrl);
-    await loginDemo(other, 'maya');
 
     expect(connector.hasCredential).toBe(true);
     expect(connector.document.title).toBe('Fake Items API');
@@ -187,7 +185,7 @@ describe('Connector gateway through the Agent tool surface', () => {
     ).toEqual([]);
     const hidden = await other.get<{ connectors: ConnectorView[] }>('/api/connectors');
     expect(hidden.status).toBe(200);
-    expect(hidden.data.connectors).toEqual([]);
+    expect(hidden.data.connectors.map((item) => item.id)).toEqual([connector.id]);
 
     const tested = await client.post<ConnectorTestResult>(`/api/connectors/${connector.id}/test`);
     expect(tested.status).toBe(200);

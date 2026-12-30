@@ -399,7 +399,7 @@ export class BuiltinMcpService implements BuiltinMcpProvider {
         name: 'files_list',
         defaultRequiresApproval: false,
         description:
-          'List files and folders inside the built-in per-user workspace. Only relative paths are allowed. Set recursive=true to include subfolders.',
+          'List files and folders inside the built-in local workspace. Only relative paths are allowed. Set recursive=true to include subfolders.',
         inputSchema: objectSchema({
           path: {
             type: 'string',

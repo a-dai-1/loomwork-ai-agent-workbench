@@ -3,14 +3,9 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import { APP_NAME, APP_VERSION } from '../shared/constants';
-import { GitHubOAuthService } from './auth/github';
-import { createRequireAuth } from './auth/middleware';
-import { SessionStore } from './auth/session-store';
-import { UserStore } from './auth/user-store';
 import { RunRegistry } from './chat/run-registry';
 import type { ServerConfig } from './config';
 import { AppError, errorHandler, notFoundHandler } from './errors';
-import { createAuthRouter } from './routes/auth';
 import { createChatRouter } from './routes/chat';
 import { createConversationsRouter } from './routes/conversations';
 import { createConnectorsRouter } from './routes/connectors';
@@ -21,7 +16,7 @@ import { createSkillsRouter } from './routes/skills';
 import type { AppServices } from './services';
 import { readJsonFile, writeJsonAtomic } from './storage/json-store';
 import { metaFilePath } from './storage/paths';
-import { UserContextRegistry } from './user-context';
+import { createLocalWorkspace } from './workspace';
 
 interface MetaFile {
   schemaVersion: number;
@@ -52,7 +47,7 @@ function securityHeaders(_req: Request, res: Response, next: NextFunction): void
       "default-src 'self'",
       "script-src 'self'",
       "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: https://avatars.githubusercontent.com",
+      "img-src 'self' data:",
       "font-src 'self' data:",
       "connect-src 'self'",
       "object-src 'none'",
@@ -153,14 +148,17 @@ export interface LoomWorkApp {
 
 export async function createApp(config: ServerConfig): Promise<LoomWorkApp> {
   await ensureDataDirectory(config.dataDir);
+  const { workspace, migratedFrom } = await createLocalWorkspace(config.dataDir);
+  if (migratedFrom) {
+    console.info(
+      `[loomwork] Migrated local data from legacy profile "users/${migratedFrom}" into workspace/; the original files were kept.`,
+    );
+  }
 
   const services: AppServices = {
     config,
-    users: new UserStore(config.dataDir),
-    sessions: new SessionStore(config.dataDir),
-    github: new GitHubOAuthService(config.github),
     registry: new RunRegistry(),
-    contexts: new UserContextRegistry(config.dataDir),
+    workspace,
   };
 
   const app = express();
@@ -178,16 +176,13 @@ export async function createApp(config: ServerConfig): Promise<LoomWorkApp> {
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, name: APP_NAME, version: APP_VERSION });
   });
-  app.use('/api/auth', createAuthRouter(services));
-
-  const requireAuth = createRequireAuth(services.sessions, services.users);
-  app.use('/api/providers', requireAuth, createProvidersRouter(services));
-  app.use('/api/mcp', requireAuth, createMcpRouter(services));
-  app.use('/api/skills', requireAuth, createSkillsRouter(services));
-  app.use('/api/connectors', requireAuth, createConnectorsRouter(services));
-  app.use('/api/conversations', requireAuth, createConversationsRouter(services));
-  app.use('/api/knowledge', requireAuth, createKnowledgeRouter());
-  app.use('/api', requireAuth, createChatRouter(services));
+  app.use('/api/providers', createProvidersRouter(services));
+  app.use('/api/mcp', createMcpRouter(services));
+  app.use('/api/skills', createSkillsRouter(services));
+  app.use('/api/connectors', createConnectorsRouter(services));
+  app.use('/api/conversations', createConversationsRouter(services));
+  app.use('/api/knowledge', createKnowledgeRouter());
+  app.use('/api', createChatRouter(services));
   app.use('/api', notFoundHandler);
 
   if (config.webDist && existsSync(path.join(config.webDist, 'index.html'))) {
@@ -209,7 +204,7 @@ export async function createApp(config: ServerConfig): Promise<LoomWorkApp> {
     services,
     close: async () => {
       services.registry.abortAll();
-      await services.contexts.closeAll();
+      await services.workspace.close();
     },
   };
 }

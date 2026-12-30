@@ -8,29 +8,7 @@ export interface TestResponse<T = unknown> {
 }
 
 export class TestClient {
-  private readonly cookies = new Map<string, string>();
-
   constructor(readonly baseUrl: string) {}
-
-  cookieHeader(): string {
-    return [...this.cookies.entries()].map(([key, value]) => `${key}=${value}`).join('; ');
-  }
-
-  private absorbCookies(headers: Headers): void {
-    const values =
-      typeof headers.getSetCookie === 'function'
-        ? headers.getSetCookie()
-        : [headers.get('set-cookie')].filter((value): value is string => Boolean(value));
-    for (const raw of values) {
-      const pair = raw.split(';', 1)[0] ?? '';
-      const index = pair.indexOf('=');
-      if (index <= 0) continue;
-      const name = pair.slice(0, index).trim();
-      const value = pair.slice(index + 1).trim();
-      if (!value) this.cookies.delete(name);
-      else this.cookies.set(name, value);
-    }
-  }
 
   async request<T = unknown>(
     method: string,
@@ -39,14 +17,11 @@ export class TestClient {
   ): Promise<TestResponse<T>> {
     const headers: Record<string, string> = { ...(options.headers ?? {}) };
     if (options.body !== undefined) headers['Content-Type'] = 'application/json';
-    const cookie = this.cookieHeader();
-    if (cookie) headers.Cookie = cookie;
     const response = await fetch(`${this.baseUrl}${path}`, {
       method,
       headers,
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     });
-    this.absorbCookies(response.headers);
     const text = await response.text();
     let data: unknown = undefined;
     if ((response.headers.get('content-type') ?? '').includes('application/json')) {
@@ -134,8 +109,6 @@ export async function streamChatAs(
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
-  const cookie = client.cookieHeader();
-  if (cookie) headers.Cookie = cookie;
   const response = await fetch(`${client.baseUrl}/api/chat`, {
     method: 'POST',
     headers,
@@ -147,11 +120,6 @@ export async function streamChatAs(
   }
   const events = await readNdjson(response, onEvent);
   return { status: response.status, events, text: '' };
-}
-
-export async function loginDemo(client: TestClient, profile = 'alex'): Promise<void> {
-  const result = await client.post('/api/auth/demo', { profile });
-  if (result.status !== 200) throw new Error(`Demo login failed: ${result.status} ${result.text}`);
 }
 
 export function sleep(ms: number): Promise<void> {

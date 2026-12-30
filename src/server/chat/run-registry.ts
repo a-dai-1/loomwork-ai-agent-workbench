@@ -4,7 +4,6 @@ import { AppError } from '../errors';
 
 export interface RunHandle {
   runId: string;
-  userId: string;
   controller: AbortController;
 }
 
@@ -15,7 +14,6 @@ interface PendingApproval {
 
 interface RunRecord {
   runId: string;
-  userId: string;
   controller: AbortController;
   conversationId: string | null;
   approvals: Map<string, PendingApproval>;
@@ -34,44 +32,40 @@ export function createAbortError(): Error {
 export class RunRegistry {
   private readonly runs = new Map<string, RunRecord>();
 
-  create(userId: string): RunHandle {
+  create(): RunHandle {
     const runId = randomUUID();
     const controller = new AbortController();
     this.runs.set(runId, {
       runId,
-      userId,
       controller,
       conversationId: null,
       approvals: new Map(),
     });
-    return { runId, userId, controller };
+    return { runId, controller };
   }
 
-  private ownedRun(runId: string, userId: string): RunRecord | null {
-    const run = this.runs.get(runId);
-    if (!run || run.userId !== userId) return null;
-    return run;
+  private findRun(runId: string): RunRecord | null {
+    return this.runs.get(runId) ?? null;
   }
 
-  bindConversation(runId: string, userId: string, conversationId: string): void {
-    const run = this.ownedRun(runId, userId);
+  bindConversation(runId: string, conversationId: string): void {
+    const run = this.findRun(runId);
     if (run) run.conversationId = conversationId;
   }
 
-  hasActiveConversation(userId: string, conversationId: string): boolean {
+  hasActiveConversation(conversationId: string): boolean {
     for (const run of this.runs.values()) {
-      if (run.userId === userId && run.conversationId === conversationId) return true;
+      if (run.conversationId === conversationId) return true;
     }
     return false;
   }
 
   async requestApproval(
     runId: string,
-    userId: string,
     toolCall: ToolCallView,
     emit: (event: ChatStreamEvent) => void,
   ): Promise<boolean> {
-    const run = this.ownedRun(runId, userId);
+    const run = this.findRun(runId);
     if (!run || run.controller.signal.aborted) throw createAbortError();
     const approvalId = randomUUID();
     const pendingToolCall: ToolCallView = { ...toolCall, status: 'pending_approval' };
@@ -86,8 +80,8 @@ export class RunRegistry {
     });
   }
 
-  resolveApproval(runId: string, approvalId: string, userId: string, approved: boolean): void {
-    const run = this.ownedRun(runId, userId);
+  resolveApproval(runId: string, approvalId: string, approved: boolean): void {
+    const run = this.findRun(runId);
     if (!run) throw new AppError('RUN_NOT_FOUND', 404, 'Agent run not found.');
     const pending = run.approvals.get(approvalId);
     if (!pending) {
@@ -102,15 +96,15 @@ export class RunRegistry {
   }
 
   /** Request cancellation without closing the HTTP stream, so a final partial result can be sent. */
-  cancel(runId: string, userId: string): void {
-    const run = this.ownedRun(runId, userId);
+  cancel(runId: string): void {
+    const run = this.findRun(runId);
     if (!run) throw new AppError('RUN_NOT_FOUND', 404, 'Agent run not found.');
     run.controller.abort();
     this.rejectApprovals(run);
   }
 
-  finish(runId: string, userId: string): void {
-    const run = this.ownedRun(runId, userId);
+  finish(runId: string): void {
+    const run = this.findRun(runId);
     if (!run) return;
     this.rejectApprovals(run);
     this.runs.delete(runId);

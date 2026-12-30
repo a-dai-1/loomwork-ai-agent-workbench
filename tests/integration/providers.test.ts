@@ -3,7 +3,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ModelTestResult, ProvidersState } from '../../src/shared/types';
 import { FakeOpenAI, jsonReply } from '../helpers/fake-openai';
-import { TestClient, loginDemo } from '../helpers/http';
+import { TestClient } from '../helpers/http';
 import { createTestHarness, type TestHarness } from '../helpers/test-app';
 
 const SECRET = 'sk-provider-secret-987654';
@@ -15,9 +15,8 @@ describe('model providers', () => {
 
   beforeEach(async () => {
     fake = await new FakeOpenAI().start();
-    harness = await createTestHarness({ authMode: 'demo' });
+    harness = await createTestHarness();
     client = new TestClient(harness.baseUrl);
-    await loginDemo(client);
   });
 
   afterEach(async () => {
@@ -115,10 +114,7 @@ describe('model providers', () => {
     expect(withoutKey.data.ok).toBe(true);
     expect(fake.requests.at(-1)?.authorization).toBeUndefined();
 
-    const file = await readFile(
-      path.join(harness.dataDir, 'users', 'demo-alex', 'providers.json'),
-      'utf8',
-    );
+    const file = await readFile(path.join(harness.dataDir, 'workspace', 'providers.json'), 'utf8');
     expect(file).not.toContain(SECRET);
 
     const removed = await client.delete<ProvidersState>(`/api/providers/${id}`);
@@ -129,10 +125,7 @@ describe('model providers', () => {
   it('persists keys on disk and redacts upstream errors during connection tests', async () => {
     const created = await client.post<ProvidersState>('/api/providers', createPayload());
     const id = created.data.providers[0].id;
-    const file = await readFile(
-      path.join(harness.dataDir, 'users', 'demo-alex', 'providers.json'),
-      'utf8',
-    );
+    const file = await readFile(path.join(harness.dataDir, 'workspace', 'providers.json'), 'utf8');
     expect(file).toContain(SECRET);
 
     fake.enqueue({
@@ -162,10 +155,7 @@ describe('model providers', () => {
       defaultModel: 'fake-model',
     });
     expect(withNewKey.status).toBe(200);
-    const saved = await readFile(
-      path.join(harness.dataDir, 'users', 'demo-alex', 'providers.json'),
-      'utf8',
-    );
+    const saved = await readFile(path.join(harness.dataDir, 'workspace', 'providers.json'), 'utf8');
     expect(saved).toContain('sk-replacement-key');
     expect(saved).not.toContain(SECRET);
   });

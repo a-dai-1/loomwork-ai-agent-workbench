@@ -2,7 +2,7 @@ import 'dotenv/config';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app';
-import { loadConfig } from './config';
+import { isLoopbackHost, loadConfig } from './config';
 import { errorMessage } from './utils';
 
 async function main(): Promise<void> {
@@ -15,19 +15,12 @@ async function main(): Promise<void> {
   const server = instance.app.listen(config.port, config.host, () => {
     console.info(`[loomwork] Listening on http://${config.host}:${config.port}`);
     console.info(`[loomwork] Data directory: ${config.dataDir}`);
-    console.info(`[loomwork] Auth mode: ${config.authMode}`);
-    if (config.authMode === 'demo') {
+    console.info(
+      '[loomwork] Local workspace: no sign-in; opens directly into the shared local data.',
+    );
+    if (!isLoopbackHost(config.host)) {
       console.warn(
-        '[loomwork] WARNING: preview/demo authentication is enabled. Use it for local evaluation only and never expose it to untrusted networks.',
-      );
-    } else if (!config.github.clientId) {
-      console.warn(
-        '[loomwork] GitHub sign-in is not configured. Set GITHUB_CLIENT_ID for GitHub Device Flow, configure it from the login page, or use "npm run dev:demo" for local evaluation.',
-      );
-    }
-    if (!['127.0.0.1', 'localhost', '::1'].includes(config.host)) {
-      console.warn(
-        '[loomwork] WARNING: the server is bound beyond loopback. Use HTTPS, secure cookies, and an explicit origin allowlist.',
+        '[loomwork] WARNING: the unauthenticated local service is bound beyond loopback. Anyone who can reach this address has full access to configured models, tools, and local files exposed through the built-in MCP.',
       );
     }
   });

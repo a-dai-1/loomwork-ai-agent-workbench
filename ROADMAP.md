@@ -2,9 +2,9 @@
 
 This roadmap describes direction, not commitments. Items move when acceptance criteria and security reviews are satisfied.
 
-## v0.1.0 — Local-first Agent foundation (released 2026-12-29)
+## v0.1.0 — Local-first Agent foundation (released 2026-12-29; sign-in removed in Unreleased)
 
-- GitHub Device Flow identity and per-user local workspaces
+- Local-first Agent foundation (the released build included GitHub Device Flow and per-user workspaces; both were removed in Unreleased in favor of a direct single local workspace)
 - OpenAI-compatible model providers, streaming chat, tool calls, reasoning effort
 - MCP stdio / Streamable HTTP / SSE, approvals, auto-approve opt-in, secret masking
 - Internal MCP tool policy (not exposed)
@@ -18,19 +18,16 @@ See [CHANGELOG.md](./CHANGELOG.md) for details.
 ## v0.1.x — Electron desktop shell and API connector v1 (in development, Unreleased)
 
 - Electron 45 desktop shell that starts the same local service on a loopback port; browser mode retained.
-- Dark, reference-aligned interaction: top bar, conversation sidebar, welcome suggestions, composer toolbar, and settings pages rendered in the right content area.
+- Direct local workspace with no login page, accounts, sessions, or per-user profiles; all configuration is shared locally and existing data from the most recently used legacy profile migrates automatically.
+- Dark, reference-aligned interaction: top bar, conversation sidebar, welcome capabilities and suggested prompts that fill the composer, composer toolbar, and settings pages rendered in the right content area.
 - Real Electron smoke test, desktop build scripts, and updated documentation.
-- Browser-level GitHub Device Flow login smoke test against a local fake upstream.
-- First-run GitHub sign-in setup on the login page: when no Client ID is configured, the form validates the public Client ID, saves it atomically to `<dataDir>/auth-config.json`, and enables Device Flow immediately; a non-empty `GITHUB_CLIENT_ID` environment value takes precedence.
-- Electron-level GitHub Device Flow login smoke test covering the system-browser verification link, single-window behavior, automatic sign-in, and reload persistence.
 - Appearance & general settings: a distinct sidebar **Settings** row below the Knowledge divider, light/dark themes, CN/EN language selection, and general font size presets plus custom sizes, persisted locally; the header language switcher is removed.
 - Right-side settings pages: Models, MCP servers, Skills, API connectors, Knowledge, and Display & general open from the sidebar into the right content area instead of modal dialogs. The sidebar stays visible and highlights the active entry; each page has a header with the sidebar toggle and back navigation plus pinned footer actions. Back to chat, New conversation, or selecting a conversation returns to chat; on mobile the navigation drawer closes when a page is chosen. Approvals, delete confirmations, and rollback confirmations remain dialogs.
-- Timeout hardening: model requests and streams stop after 60 seconds without data and emit a localized `MODEL_TIMEOUT` error; ordinary client API requests time out after 60 seconds with `REQUEST_TIMEOUT`; GitHub sign-in reports an unreachable-upstream network hint instead of a generic loading failure. Streaming answers and approval waits remain unaffected by the ordinary API timeout.
+- Timeout hardening: model requests and streams stop after 60 seconds without data and emit a localized `MODEL_TIMEOUT` error; ordinary client API requests time out after 60 seconds with `REQUEST_TIMEOUT`. Streaming answers and approval waits remain unaffected by the ordinary API timeout.
 - Skills start empty: built-in templates and first-use seeding are removed; legacy built-in records are ignored and only user-created or imported skills are available.
-- Real GitHub authorization remains to be exercised with a deployment's public Client ID.
 - API connector v1: generic OpenAPI 3.x / Swagger 2.0 (JSON/YAML) import, encrypted local credentials, test connections, read tools, opt-in write tools, approval previews, pre-write state checks, read-back verification, audit, and limited-time rollback. Verified against a local myBlog backend with a real article update, verification, rollback, and cleanup. Connectors appear in per-connector tabs; each tab shows only that connector's card and change audit, and deleted connectors retain an archived audit tab with rollback disabled.
 - API connector onboarding: a four-step guide that opens automatically only once per browser profile, with the seen flag persisted in IndexedDB and the guide reopenable from the connector settings page, plus refreshed zh-CN/en-US copy for setup, tabs, write approval, verification, rollback, and production-data cautions.
-- Built-in local MCP: a fixed, non-editable in-process server with per-tool approval settings for per-user workspace file CRUD, bounded HTTP requests, API connector management, and skill management. Read-only tools default to no approval; writes, deletions, network requests, and other changes require approval by default. Sensitive arguments are redacted from approval views and persisted history.
+- Built-in local MCP: a fixed, non-editable in-process server with shared local per-tool approval settings for workspace file CRUD, bounded HTTP requests, API connector management, and skill management. Read-only tools default to no approval; writes, deletions, network requests, and other changes require approval by default. Sensitive arguments are redacted from approval views and persisted history.
 
 See [CHANGELOG.md](./CHANGELOG.md) and [ADR-0005](./docs/adr/0005-electron-desktop-shell.md).
 

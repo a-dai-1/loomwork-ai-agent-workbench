@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { readJsonFile, writeJsonAtomic } from '../../src/server/storage/json-store';
-import { safeJoin, userDataRoot } from '../../src/server/storage/paths';
+import { legacyUserDataRoot, safeJoin, workspaceDataRoot } from '../../src/server/storage/paths';
 
 const dirs: string[] = [];
 
@@ -48,9 +48,10 @@ describe('atomic JSON storage', () => {
 describe('data path guards', () => {
   it('rejects traversal and invalid storage keys', () => {
     expect(() => safeJoin('C:/data/users/gh-1', '..', 'gh-2', 'providers.json')).toThrow(/escapes/);
-    expect(() => userDataRoot('C:/data', '../gh-2')).toThrow(/Invalid storage key/);
-    expect(() => userDataRoot('C:/data', 'gh-123456')).not.toThrow();
-    expect(() => userDataRoot('C:/data', 'demo-alex')).not.toThrow();
-    expect(() => userDataRoot('C:/data', 'gh-abc')).toThrow(/Invalid storage key/);
+    expect(() => legacyUserDataRoot('C:/data', '../gh-2')).toThrow(/Invalid legacy storage key/);
+    expect(() => legacyUserDataRoot('C:/data', 'gh-123456')).not.toThrow();
+    expect(() => legacyUserDataRoot('C:/data', 'demo-alex')).not.toThrow();
+    expect(() => legacyUserDataRoot('C:/data', 'gh-abc')).toThrow(/Invalid legacy storage key/);
+    expect(workspaceDataRoot('C:/data')).toBe(path.join(path.resolve('C:/data'), 'workspace'));
   });
 });

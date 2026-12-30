@@ -1,15 +1,5 @@
 import { homedir } from 'node:os';
 import path from 'node:path';
-import type { DemoProfile } from '../shared/types';
-import { readStoredGitHubClientId } from './auth/config-store';
-
-export type AuthMode = 'github' | 'demo';
-
-export interface GitHubOAuthConfig {
-  clientId: string;
-  oauthBase: string;
-  apiBase: string;
-}
 
 export interface ServerConfig {
   host: string;
@@ -17,21 +7,16 @@ export interface ServerConfig {
   nodeEnv: string;
   dataDir: string;
   webDist: string | null;
-  authMode: AuthMode;
-  github: GitHubOAuthConfig;
-  cookieSecure: boolean;
   appOrigin: string | null;
   allowedHosts: string[];
-  demoProfiles: DemoProfile[];
 }
-
-export const DEMO_PROFILES: readonly DemoProfile[] = [
-  { key: 'alex', login: 'alex-preview', name: 'Alex Chen' },
-  { key: 'maya', login: 'maya-preview', name: 'Maya Lin' },
-];
 
 function defaultDataDir(): string {
   return path.join(homedir(), '.workloom');
+}
+
+export function isLoopbackHost(host: string): boolean {
+  return host === 'localhost' || host === '127.0.0.1' || host === '::1';
 }
 
 export function loadConfig(
@@ -44,16 +29,14 @@ export function loadConfig(
   if (!Number.isInteger(port) || port < 1 || port > 65_535) {
     throw new Error('WORKLOOM_PORT must be an integer between 1 and 65535');
   }
-
-  const rawAuthMode = env.WORKLOOM_AUTH_MODE?.trim() || 'github';
-  if (rawAuthMode !== 'github' && rawAuthMode !== 'demo') {
-    throw new Error('WORKLOOM_AUTH_MODE must be "github" or "demo"');
+  if (!isLoopbackHost(host) && env.WORKLOOM_ALLOW_REMOTE !== 'true') {
+    throw new Error(
+      'WORKLOOM_HOST must be a loopback address (127.0.0.1, localhost, or ::1). LoomWork has no sign-in and grants full local tool access; set WORKLOOM_ALLOW_REMOTE=true only if you understand the risk.',
+    );
   }
-  const authMode: AuthMode = rawAuthMode;
 
   const rawDataDir = env.WORKLOOM_DATA_DIR?.trim();
   const dataDir = rawDataDir ? path.resolve(process.cwd(), rawDataDir) : defaultDataDir();
-  const githubClientId = env.GITHUB_CLIENT_ID?.trim() || readStoredGitHubClientId(dataDir);
   const webDistEnv = env.WORKLOOM_WEB_DIST?.trim();
   const webDist = webDistEnv ? path.resolve(process.cwd(), webDistEnv) : (defaults.webDist ?? null);
   const appOrigin = env.WORKLOOM_APP_ORIGIN?.trim().replace(/\/+$/, '') || null;
@@ -79,15 +62,7 @@ export function loadConfig(
     nodeEnv,
     dataDir,
     webDist,
-    authMode,
-    github: {
-      clientId: githubClientId,
-      oauthBase: (env.GITHUB_OAUTH_BASE?.trim() || 'https://github.com').replace(/\/+$/, ''),
-      apiBase: (env.GITHUB_API_BASE?.trim() || 'https://api.github.com').replace(/\/+$/, ''),
-    },
-    cookieSecure: env.WORKLOOM_COOKIE_SECURE === 'true',
     appOrigin,
     allowedHosts: [...new Set(['localhost', '127.0.0.1', '::1', ...extraHosts])],
-    demoProfiles: authMode === 'demo' ? DEMO_PROFILES.map((profile) => ({ ...profile })) : [],
   };
 }

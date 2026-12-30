@@ -8,7 +8,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { z } from 'zod';
 import { SECRET_MASK } from '../../src/shared/constants';
 import type { McpServerView, McpTestResult } from '../../src/shared/types';
-import { TestClient, loginDemo } from '../helpers/http';
+import { TestClient } from '../helpers/http';
 import { createTestHarness } from '../helpers/test-app';
 
 const FIXTURE = path.resolve('tests/fixtures/mcp-echo-server.mjs');
@@ -27,10 +27,9 @@ async function setup(): Promise<{
   harness: Awaited<ReturnType<typeof createTestHarness>>;
   client: TestClient;
 }> {
-  const harness = await createTestHarness({ authMode: 'demo' });
+  const harness = await createTestHarness();
   cleanup.push(harness.close);
   const client = new TestClient(harness.baseUrl);
-  await loginDemo(client);
   return { harness, client };
 }
 
@@ -184,7 +183,7 @@ describe('MCP server management', () => {
     expect(server.autoApprove).toBe(false);
 
     const savedFile = await readFile(
-      path.join(harness.dataDir, 'users', 'demo-alex', 'mcp-servers.json'),
+      path.join(harness.dataDir, 'workspace', 'mcp-servers.json'),
       'utf8',
     );
     expect(savedFile).toContain(ENV_SECRET);
@@ -217,7 +216,7 @@ describe('MCP server management', () => {
     expect(updated.data.server.connected).toBe(true);
     expect(updated.data.server.description).toBe('Edited description');
     const fileAfterEdit = await readFile(
-      path.join(harness.dataDir, 'users', 'demo-alex', 'mcp-servers.json'),
+      path.join(harness.dataDir, 'workspace', 'mcp-servers.json'),
       'utf8',
     );
     expect(fileAfterEdit).toContain(ENV_SECRET);
@@ -295,7 +294,7 @@ describe('MCP server management', () => {
     );
   });
 
-  it('validates transports, secrets, names, and cross-user access', async () => {
+  it('validates transports and secrets and shares local servers with every local client', async () => {
     const { harness, client } = await setup();
     const missingCommand = await client.post('/api/mcp', {
       name: 'No Command',
@@ -334,14 +333,9 @@ describe('MCP server management', () => {
     expect(duplicate.data.error.code).toBe('MCP_NAME_TAKEN');
 
     const other = new TestClient(harness.baseUrl);
-    await loginDemo(other, 'maya');
     const otherList = await other.get<{ servers: McpServerView[] }>('/api/mcp');
-    expect(otherList.data.servers).toEqual([]);
-    const otherDelete = await other.delete<{ error: { code: string } }>(
-      `/api/mcp/${created.data.server.id}`,
-    );
-    expect(otherDelete.status).toBe(404);
-    expect(otherDelete.data.error.code).toBe('MCP_NOT_FOUND');
+    expect(otherList.data.servers).toHaveLength(1);
+    expect(otherList.data.servers[0].id).toBe(created.data.server.id);
     const otherView = await client.get<{ servers: McpServerView[] }>('/api/mcp');
     expect(otherView.data.servers).toHaveLength(1);
     expect(otherView.data.servers[0].connected).toBe(true);

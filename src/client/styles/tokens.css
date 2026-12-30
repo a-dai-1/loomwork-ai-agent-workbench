@@ -55,7 +55,6 @@
   --backdrop: rgba(8, 8, 16, 0.72);
   --scrim: rgba(0, 0, 0, 0.5);
   --sidebar-shadow: 20px 0 50px rgba(0, 0, 0, 0.35);
-  --login-bg: rgba(10, 10, 20, 0.4);
 
   --code-bg: #0e0e18;
   --code-text: #e2e2ee;
@@ -134,7 +133,6 @@
   --backdrop: rgba(15, 23, 42, 0.42);
   --scrim: rgba(15, 23, 42, 0.35);
   --sidebar-shadow: 20px 0 50px rgba(15, 23, 42, 0.12);
-  --login-bg: rgba(243, 245, 250, 0.72);
 
   --code-bg: #eef2f7;
   --code-text: #1e293b;

@@ -1,4 +1,3 @@
-import { createHash, randomBytes } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
 import { BlockList, isIP } from 'node:net';
 
@@ -112,32 +111,6 @@ export async function isBlockedHttpTarget(
 
 export function stripTrailingSlash(value: string): string {
   return value.replace(/\/+$/, '');
-}
-
-export function generateOpaqueToken(): string {
-  return randomBytes(32).toString('base64url');
-}
-
-export function hashToken(token: string): string {
-  return createHash('sha256').update(token).digest('hex');
-}
-
-export function parseCookies(header: string | undefined): Record<string, string> {
-  const cookies: Record<string, string> = {};
-  if (!header) return cookies;
-  for (const part of header.split(';')) {
-    const index = part.indexOf('=');
-    if (index < 0) continue;
-    const key = part.slice(0, index).trim();
-    if (!key) continue;
-    const raw = part.slice(index + 1).trim();
-    try {
-      cookies[key] = decodeURIComponent(raw);
-    } catch {
-      cookies[key] = raw;
-    }
-  }
-  return cookies;
 }
 
 export function errorMessage(error: unknown): string {

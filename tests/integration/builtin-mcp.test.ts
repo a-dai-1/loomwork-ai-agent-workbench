@@ -3,12 +3,12 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { BUILTIN_MCP_ID, BUILTIN_MCP_TOOL_PREFIX } from '../../src/server/builtin-mcp/types';
 import { McpManager } from '../../src/server/mcp/manager';
-import type { UserContext } from '../../src/server/user-context';
+import type { LocalWorkspace } from '../../src/server/workspace';
 import type { ConnectorView } from '../../src/shared/connectors';
 import type { ChatStreamEvent, McpServerView, Skill } from '../../src/shared/types';
 import { FAKE_API_TOKENS, FakeConnectorApi, fakeItemsSpec } from '../helpers/fake-connector-api';
 import { FakeOpenAI, textSseReply, toolCallsSseReply } from '../helpers/fake-openai';
-import { TestClient, loginDemo, streamChatAs } from '../helpers/http';
+import { TestClient, streamChatAs } from '../helpers/http';
 import { createTestHarness, type TestHarness } from '../helpers/test-app';
 
 const cleanup: Array<() => Promise<void>> = [];
@@ -84,7 +84,7 @@ function parseTool<T>(result: ToolResult): T & { ok: boolean } {
 }
 
 function workspacePath(harness: TestHarness, ...segments: string[]): string {
-  return path.join(harness.dataDir, 'users', 'demo-alex', 'workspace', ...segments);
+  return path.join(harness.dataDir, 'workspace', 'workspace', ...segments);
 }
 
 async function exists(filePath: string): Promise<boolean> {
@@ -96,22 +96,19 @@ async function exists(filePath: string): Promise<boolean> {
   }
 }
 
-async function contextFor(harness: TestHarness): Promise<UserContext> {
-  const user = await harness.instance.services.users.getById('demo:alex');
-  if (!user) throw new Error('Demo user is missing.');
-  return harness.instance.services.contexts.forUser(user);
+function contextFor(harness: TestHarness): LocalWorkspace {
+  return harness.instance.services.workspace;
 }
 
 async function setupBase(): Promise<{
   harness: TestHarness;
   client: TestClient;
-  context: UserContext;
+  context: LocalWorkspace;
 }> {
-  const harness = await createTestHarness({ authMode: 'demo' });
+  const harness = await createTestHarness();
   cleanup.push(harness.close);
   const client = new TestClient(harness.baseUrl);
-  await loginDemo(client, 'alex');
-  const context = await contextFor(harness);
+  const context = contextFor(harness);
   return { harness, client, context };
 }
 
@@ -119,7 +116,7 @@ async function setupAgent(): Promise<{
   fake: FakeOpenAI;
   harness: TestHarness;
   client: TestClient;
-  context: UserContext;
+  context: LocalWorkspace;
 }> {
   const fake = await new FakeOpenAI().start();
   cleanup.push(() => fake.close());
@@ -144,7 +141,7 @@ function doneEvent(events: ChatStreamEvent[]): Extract<ChatStreamEvent, { type: 
 }
 
 describe('Built-in MCP', () => {
-  it('exposes a fixed server and sandboxes file CRUD to the per-user workspace', async () => {
+  it('exposes a fixed server and sandboxes file CRUD to the local workspace', async () => {
     const { harness, client, context } = await setupBase();
     const list = await client.get<{ servers: McpServerView[]; builtin: McpServerView | null }>(
       '/api/mcp',
@@ -226,9 +223,7 @@ describe('Built-in MCP', () => {
     });
     expect(escape.isError).toBe(true);
     expect(escape.content).toContain('outside the workspace');
-    expect(await exists(path.join(harness.dataDir, 'users', 'demo-alex', 'escaped.txt'))).toBe(
-      false,
-    );
+    expect(await exists(path.join(harness.dataDir, 'workspace', 'escaped.txt'))).toBe(false);
 
     const absolute = await context.mcp.callTool(tool('files_write'), {
       path: workspacePath(harness, 'absolute.txt'),
@@ -303,7 +298,7 @@ describe('Built-in MCP', () => {
     expect(exported.meta[tool('files_delete')]?.autoApprove).toBe(false);
 
     const stored = JSON.parse(
-      await readFile(path.join(harness.dataDir, 'users', 'demo-alex', 'mcp-servers.json'), 'utf8'),
+      await readFile(path.join(harness.dataDir, 'workspace', 'mcp-servers.json'), 'utf8'),
     ) as {
       servers: unknown[];
       builtinToolApprovals: Record<string, boolean>;

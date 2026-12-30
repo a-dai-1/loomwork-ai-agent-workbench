@@ -15,7 +15,7 @@ import {
   toolCallsSseReply,
   type FakeModelRequest,
 } from '../helpers/fake-openai';
-import { TestClient, loginDemo, streamChatAs } from '../helpers/http';
+import { TestClient, streamChatAs } from '../helpers/http';
 import { createTestHarness } from '../helpers/test-app';
 
 const FIXTURE = path.resolve('tests/fixtures/mcp-echo-server.mjs');
@@ -47,10 +47,9 @@ async function setupAgent(): Promise<AgentSetup> {
   process.env.WORKLOOM_TEST_PARENT_SECRET = PARENT_ENV_SECRET;
   const fake = await new FakeOpenAI().start();
   cleanup.push(() => fake.close());
-  const harness = await createTestHarness({ authMode: 'demo' });
+  const harness = await createTestHarness();
   cleanup.push(harness.close);
   const client = new TestClient(harness.baseUrl);
-  await loginDemo(client, 'alex');
   const provider = await client.post<ProvidersState>('/api/providers', {
     name: 'Agent Model',
     baseUrl: fake.baseUrl,
@@ -111,7 +110,6 @@ describe('Agent runtime', () => {
   it('runs a real MCP tool with approval, loads a skill, and hides internal policy from responses', async () => {
     const { fake, client, mcpServer } = await setupAgent();
     const other = new TestClient(client.baseUrl);
-    await loginDemo(other, 'maya');
 
     fake.enqueue(
       (request) =>
@@ -155,13 +153,7 @@ describe('Agent runtime', () => {
             arguments: { text: 'hello', loud: true },
             status: 'pending_approval',
           });
-          const forbidden = await other.post<{ error: { code: string } }>(
-            `/api/runs/${runId}/approvals/${event.approvalId}`,
-            { approved: true },
-          );
-          expect(forbidden.status).toBe(404);
-          expect(forbidden.data.error.code).toBe('RUN_NOT_FOUND');
-          const approved = await client.post<{ ok: boolean }>(
+          const approved = await other.post<{ ok: boolean }>(
             `/api/runs/${runId}/approvals/${event.approvalId}`,
             { approved: true },
           );
@@ -609,10 +601,9 @@ describe('Agent runtime', () => {
   });
 
   it('refuses to start without a configured model and creates no conversation', async () => {
-    const harness = await createTestHarness({ authMode: 'demo' });
+    const harness = await createTestHarness();
     cleanup.push(harness.close);
     const client = new TestClient(harness.baseUrl);
-    await loginDemo(client);
     const result = await streamChatAs(client, {
       message: 'Hello without a model.',
       reasoning: { enabled: false, effort: 'medium' },

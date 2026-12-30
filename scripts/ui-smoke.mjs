@@ -282,12 +282,10 @@ const appProcess = spawn(process.execPath, ['--enable-source-maps', 'dist/server
   cwd: root,
   env: {
     ...process.env,
-    WORKLOOM_AUTH_MODE: 'demo',
     WORKLOOM_DATA_DIR: dataDir,
     WORKLOOM_HOST: '127.0.0.1',
     WORKLOOM_PORT: String(port),
     WORKLOOM_WEB_DIST: path.join(root, 'dist', 'web'),
-    GITHUB_CLIENT_ID: '',
   },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
@@ -339,7 +337,6 @@ try {
   const page = await context.newPage();
   page.on('console', (message) => {
     if (message.type() !== 'error') return;
-    if (message.text().includes('status of 401')) return;
     pageErrors.push(`console: ${message.text()}`);
   });
   page.on('pageerror', (error) => pageErrors.push(`pageerror: ${error.message}`));
@@ -441,9 +438,9 @@ try {
     await appearance.waitFor({ state: 'hidden' });
   };
 
-  // 1. Login page and local preview sign-in.
+  // 1. The app opens directly into the shared local workspace.
   await page.goto(baseUrl, { waitUntil: 'networkidle' });
-  await page.getByRole('button', { name: /Alex Chen/ }).waitFor();
+  await page.getByText("Hi, I'm LoomWork").waitFor();
   assert(
     (await page.locator('.app-header .lang-switch').count()) === 0 &&
       (await page.locator('.app-header select').count()) === 0,
@@ -453,9 +450,15 @@ try {
     (await page.locator('.settings-fab').count()) === 0,
     'settings must not be a floating button',
   );
-  await shot('login.png');
-  await page.getByRole('button', { name: /Alex Chen/ }).click();
-  await page.getByText("Hi, I'm LoomWork").waitFor();
+  assert(
+    (await page.locator('.login-overlay, .login-card').count()) === 0,
+    'the app must open without a sign-in page',
+  );
+  assert(
+    (await page.locator('.app-header__logout, .app-header__user, .app-header__preview').count()) ===
+      0,
+    'the header must not expose sign-in or account controls',
+  );
   assert((await page.locator('.chat-session-item').count()) === 0, 'fresh user has no sessions');
   await shot('chat-setup.png');
 
@@ -1035,25 +1038,29 @@ try {
   await page.getByText(/The echo tool replied:/).waitFor();
   await shot('chat-zh.png');
 
-  await page.locator('.app-header__logout').click();
-  await page.getByText('本地预览模式').waitFor();
-  await shot('login-zh.png');
+  // 8. A fresh browser context without cookies or sign-in sees the same local data.
+  const secondContext = await browser.newContext({
+    viewport: { width: 1360, height: 860 },
+    deviceScaleFactor: 1,
+    locale: 'zh-CN',
+  });
+  try {
+    const secondPage = await secondContext.newPage();
+    await secondPage.goto(baseUrl, { waitUntil: 'networkidle' });
+    await secondPage.getByText('你好，我是 LoomWork').waitFor();
+    assert(
+      (await secondPage.locator('.login-overlay, .login-card').count()) === 0,
+      'a new browser context must enter the local workspace directly',
+    );
+    await secondPage.locator('.chat-session-main').first().waitFor();
+    await secondPage.locator('.chat-session-main').first().click();
+    await secondPage.getByText(/The echo tool replied:/).waitFor();
+    await secondPage.getByRole('button', { name: '新对话' }).waitFor();
+  } finally {
+    await secondContext.close();
+  }
 
-  // 8. Second profile sees an empty workspace.
-  await page.getByRole('button', { name: /Maya Lin/ }).click();
-  await page.getByText('你好，我是 LoomWork').waitFor();
-  assert((await page.locator('.chat-session-item').count()) === 0, 'Maya must not see Alex data');
-  await page.locator('.app-header__logout').click();
-  await page.getByText('本地预览模式').waitFor();
-
-  // 9. Alex signs back in; session and provider are still there.
-  await page.getByRole('button', { name: /Alex Chen/ }).click();
-  await page.locator('.chat-session-main').first().waitFor();
-  await page.locator('.chat-session-main').first().click();
-  await page.getByText(/The echo tool replied:/).waitFor();
-  await page.getByRole('button', { name: '新对话' }).waitFor();
-
-  // 10. Back to English via Settings, mobile viewport.
+  // 9. Back to English via Settings, mobile viewport.
   panel = await openAppearance();
   await panel.getByRole('heading', { name: '显示与通用设置' }).waitFor();
   await panel.locator('.appearance-choice', { hasText: 'English' }).click();
@@ -1167,7 +1174,7 @@ try {
 
   assert(pageErrors.length === 0, `browser reported errors: ${pageErrors.join(' | ')}`);
   console.log(
-    'UI smoke passed: login, right-side settings pages, per-tool built-in MCP approvals, appearance, real MCP approval, one-time connector guide, connector tabs and scoped audits, persistence, i18n, isolation, mobile.',
+    'UI smoke passed: direct local workspace, right-side settings pages, per-tool built-in MCP approvals, appearance, real MCP approval, one-time connector guide, connector tabs and scoped audits, persistence, i18n, shared local data, mobile.',
   );
   console.log(`Screenshots written to ${assetsDir}`);
 } catch (error) {

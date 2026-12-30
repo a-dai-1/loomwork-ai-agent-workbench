@@ -24,13 +24,6 @@ function timeoutError(): ApiError {
   return new ApiError('REQUEST_TIMEOUT', 504, 'The local service did not respond in time.');
 }
 
-function notifyUnauthorized(path: string): void {
-  if (path.startsWith('/auth/')) return;
-  const host = globalThis as { dispatchEvent?: (event: Event) => boolean };
-  if (typeof host.dispatchEvent !== 'function') return;
-  host.dispatchEvent(new Event('workloom:unauthorized'));
-}
-
 async function toApiError(response: Response): Promise<ApiError> {
   let code = 'UNKNOWN';
   let message = '';
@@ -73,7 +66,6 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
   if (!response.ok) {
     const error = await toApiError(response);
     if (timeoutSignal.aborted && !options.signal?.aborted) throw timeoutError();
-    if (response.status === 401) notifyUnauthorized(path);
     throw error;
   }
   if (response.status === 204) return undefined as T;
@@ -107,7 +99,6 @@ export async function streamChat(
   });
   if (!response.ok) {
     const error = await toApiError(response);
-    if (response.status === 401) notifyUnauthorized('/chat');
     throw error;
   }
   if (!response.body) throw new ApiError('STREAM_FAILED', 502, 'Response body is empty.');

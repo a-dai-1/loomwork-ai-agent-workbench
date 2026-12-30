@@ -2,7 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Skill } from '../../src/shared/types';
-import { TestClient, loginDemo } from '../helpers/http';
+import { TestClient } from '../helpers/http';
 import { createTestHarness } from '../helpers/test-app';
 
 async function setup(): Promise<{
@@ -10,9 +10,8 @@ async function setup(): Promise<{
   client: TestClient;
   close: () => Promise<void>;
 }> {
-  const harness = await createTestHarness({ authMode: 'demo' });
+  const harness = await createTestHarness();
   const client = new TestClient(harness.baseUrl);
-  await loginDemo(client, 'alex');
   return { harness, client, close: harness.close };
 }
 
@@ -24,7 +23,7 @@ describe('skills', () => {
       expect(first.status).toBe(200);
       expect(first.data.skills).toEqual([]);
 
-      const userDir = path.join(harness.dataDir, 'users', 'demo-alex');
+      const userDir = path.join(harness.dataDir, 'workspace');
       await mkdir(userDir, { recursive: true });
       await writeFile(
         path.join(userDir, 'skills.json'),
@@ -54,7 +53,7 @@ describe('skills', () => {
     }
   });
 
-  it('supports create, update, toggle, validation, and per-user isolation', async () => {
+  it('supports create, update, toggle, validation, and shared local persistence', async () => {
     const { harness, client, close } = await setup();
     try {
       const payload = {
@@ -109,11 +108,8 @@ describe('skills', () => {
       expect(updated.data.skill.content).toContain('# Contract review');
 
       const other = new TestClient(harness.baseUrl);
-      await loginDemo(other, 'maya');
-      const forbidden = await other.delete<{ error: { code: string } }>(`/api/skills/${id}`);
-      expect(forbidden.status).toBe(404);
-      expect(forbidden.data.error.code).toBe('SKILL_NOT_FOUND');
-      expect((await other.get<{ skills: Skill[] }>('/api/skills')).data.skills).toEqual([]);
+      const shared = await other.get<{ skills: Skill[] }>('/api/skills');
+      expect(shared.data.skills.map((skill) => skill.id)).toContain(id);
 
       expect((await client.delete(`/api/skills/${id}`)).status).toBe(204);
       const gone = await client.put<{ error: { code: string } }>(`/api/skills/${id}`, {

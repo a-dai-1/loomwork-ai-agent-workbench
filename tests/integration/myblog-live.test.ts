@@ -10,7 +10,7 @@ import type {
 } from '../../src/shared/connectors';
 import type { ChatStreamEvent, ProvidersState, ToolCallView } from '../../src/shared/types';
 import { FakeOpenAI, textSseReply, toolCallsSseReply } from '../helpers/fake-openai';
-import { TestClient, loginDemo, streamChatAs } from '../helpers/http';
+import { TestClient, streamChatAs } from '../helpers/http';
 import { openMyBlogAdmin, type MyBlogAdmin } from '../helpers/myblog-admin';
 import { createTestHarness } from '../helpers/test-app';
 
@@ -113,10 +113,9 @@ describe.skipIf(!LIVE)('live myBlog connector integration', () => {
 
       const fake = await new FakeOpenAI().start();
       cleanup.push(() => fake.close());
-      const harness = await createTestHarness({ authMode: 'demo' });
+      const harness = await createTestHarness();
       cleanup.push(harness.close);
       const client = new TestClient(harness.baseUrl);
-      await loginDemo(client, 'alex');
       const provider = await client.post<ProvidersState>('/api/providers', {
         name: 'Live myBlog Model',
         baseUrl: fake.baseUrl,

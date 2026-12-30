@@ -3,12 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Server } from 'node:http';
 import { createApp, type LoomWorkApp } from '../../src/server/app';
-import {
-  DEMO_PROFILES,
-  type AuthMode,
-  type GitHubOAuthConfig,
-  type ServerConfig,
-} from '../../src/server/config';
+import type { ServerConfig } from '../../src/server/config';
 
 export interface TestHarness {
   instance: LoomWorkApp;
@@ -21,29 +16,21 @@ export interface TestHarness {
 
 export async function createTestHarness(
   options: {
-    authMode?: AuthMode;
-    github?: Partial<GitHubOAuthConfig>;
     webDist?: string | null;
+    dataDir?: string;
+    cleanup?: boolean;
   } = {},
 ): Promise<TestHarness> {
-  const dataDir = await mkdtemp(path.join(tmpdir(), 'loomwork-test-'));
-  const authMode = options.authMode ?? 'demo';
+  const dataDir = options.dataDir ?? (await mkdtemp(path.join(tmpdir(), 'loomwork-test-')));
+  const shouldCleanup = options.cleanup ?? !options.dataDir;
   const config: ServerConfig = {
     host: '127.0.0.1',
     port: 0,
     nodeEnv: 'test',
     dataDir,
     webDist: options.webDist ?? null,
-    authMode,
-    github: {
-      clientId: options.github?.clientId ?? 'test-client-id',
-      oauthBase: options.github?.oauthBase ?? 'http://127.0.0.1:9',
-      apiBase: options.github?.apiBase ?? 'http://127.0.0.1:9',
-    },
-    cookieSecure: false,
     appOrigin: null,
     allowedHosts: ['localhost', '127.0.0.1', '::1'],
-    demoProfiles: authMode === 'demo' ? DEMO_PROFILES.map((profile) => ({ ...profile })) : [],
   };
   const instance = await createApp(config);
   const server = instance.app.listen(0, '127.0.0.1');
@@ -65,7 +52,7 @@ export async function createTestHarness(
         server.close(() => resolve());
         server.closeAllConnections();
       });
-      await rm(dataDir, { recursive: true, force: true });
+      if (shouldCleanup) await rm(dataDir, { recursive: true, force: true });
     },
   };
 }

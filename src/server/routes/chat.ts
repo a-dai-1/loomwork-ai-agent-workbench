@@ -2,11 +2,11 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { LIMITS } from '../../shared/constants';
 import type { ChatStreamEvent } from '../../shared/types';
-import { requireUser } from '../auth/middleware';
 import { ModelRequestError } from '../chat/openai';
 import { AppError } from '../errors';
 import type { AppServices } from '../services';
 import { parseInput, requireUuid } from '../validation';
+import { LOCAL_ACTOR } from '../workspace';
 
 const chatRequestSchema = z
   .object({
@@ -29,9 +29,8 @@ export function createChatRouter(services: AppServices): Router {
 
   router.post('/chat', async (req, res) => {
     const body = parseInput(chatRequestSchema, req.body);
-    const user = requireUser(req);
-    const context = await services.contexts.forUser(user);
-    const run = services.registry.create(user.id);
+    const context = services.workspace;
+    const run = services.registry.create();
 
     const writeEvent = (event: ChatStreamEvent): void => {
       if (!res.writableEnded && !res.destroyed) {
@@ -48,7 +47,7 @@ export function createChatRouter(services: AppServices): Router {
     res.on('close', () => {
       if (!res.writableEnded) {
         try {
-          services.registry.cancel(run.runId, user.id);
+          services.registry.cancel(run.runId);
         } catch {
           // The run may have finished between the disconnect and this handler.
         }
@@ -64,10 +63,10 @@ export function createChatRouter(services: AppServices): Router {
         signal: run.controller.signal,
         emit: writeEvent,
         requestApproval: (toolCall) =>
-          services.registry.requestApproval(run.runId, user.id, toolCall, writeEvent),
+          services.registry.requestApproval(run.runId, toolCall, writeEvent),
         onConversation: (conversationId) =>
-          services.registry.bindConversation(run.runId, user.id, conversationId),
-        actor: { id: user.id, name: user.name, source: 'agent' },
+          services.registry.bindConversation(run.runId, conversationId),
+        actor: { ...LOCAL_ACTOR, source: 'agent' },
       });
 
       if (outcome.message) {
@@ -114,13 +113,12 @@ export function createChatRouter(services: AppServices): Router {
         });
       }
     } finally {
-      services.registry.finish(run.runId, user.id);
+      services.registry.finish(run.runId);
       if (!res.writableEnded) res.end();
     }
   });
 
   router.post('/runs/:runId/approvals/:approvalId', (req, res) => {
-    const user = requireUser(req);
     const runId = requireUuid(String(req.params.runId), 'RUN_NOT_FOUND', 'Agent run not found.');
     const approvalId = requireUuid(
       String(req.params.approvalId),
@@ -128,14 +126,13 @@ export function createChatRouter(services: AppServices): Router {
       'Approval request not found.',
     );
     const { approved } = parseInput(approvalSchema, req.body);
-    services.registry.resolveApproval(runId, approvalId, user.id, approved);
+    services.registry.resolveApproval(runId, approvalId, approved);
     res.json({ ok: true });
   });
 
   router.post('/runs/:runId/cancel', (req, res) => {
-    const user = requireUser(req);
     const runId = requireUuid(String(req.params.runId), 'RUN_NOT_FOUND', 'Agent run not found.');
-    services.registry.cancel(runId, user.id);
+    services.registry.cancel(runId);
     res.status(202).json({ ok: true });
   });
 

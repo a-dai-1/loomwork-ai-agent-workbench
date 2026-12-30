@@ -70,8 +70,8 @@ function isMissing(error: unknown): boolean {
 }
 
 /**
- * A small, per-user filesystem sandbox for the built-in MCP.
- * Only relative paths beneath <userRoot>/workspace are accepted. Symlinks are
+ * A small local filesystem sandbox for the built-in MCP.
+ * Only relative paths beneath <workspaceRoot>/workspace are accepted. Symlinks are
  * never followed or written through.
  */
 export class WorkspaceFiles {

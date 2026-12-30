@@ -1,8 +1,9 @@
-# LoomWork v0.1.0 验收记录（含 Electron 桌面迁移、外观设置、API 连接器、内置 MCP、逐工具审批/标签页、右侧设置页、超时加固、Chrome / Google 登录与 Agent 长任务改进）
+# LoomWork v0.1.0 验收记录（含 Electron 桌面迁移、外观设置、API 连接器、内置 MCP、逐工具审批/标签页、右侧设置页、超时加固、Agent 长任务改进与无登录本地工作区）
 
-> 日期：2026-12-30  
+> 日期：2026-12-31
 > 验收基线：[产品方案与验收规范](./01-product-spec.md)、[工程规范](./02-engineering-standards.md)、[AI 工作台可执行方案](./03-ai-workbench-plan.md)  
 > 后续更新（2026-12-30）：Chrome / Google 登录已按最新要求完整移除，见第 18 节；此前各节中涉及该功能及其测试的内容仅作为当时的历史验收记录保留。
+> 后续更新（2026-12-31）：全部登录、GitHub Device Flow、本地预览账号、会话 Cookie 与按用户隔离已移除，改为打开即用的单一本地通用工作区，见第 20 节；第 1–19 节中涉及登录、账号、Cookie、GitHub Client ID、预览档案与登录冒烟的内容均为当时的历史记录，不再代表当前实现。
 > 结论：v0.1.0 初始范围内的 P0/P1/P2 需求已实现并通过自动化与浏览器冒烟验证；随后完成 Electron 桌面迁移与参考项目交互对齐，并通过真实 Electron 冒烟。此前已完成外观与通用设置（亮色/暗色主题、CN/EN、通用字号）以及界面修订：移除顶栏语言切换与悬浮设置按钮、将通用设置入口迁移至侧栏“知识库”下方的独立“设置”行、统一优化模型与推理强度等下拉框，并移除内置技能种子。**API 连接器首版**已落地通用 OpenAPI/Swagger 文档导入、加密凭据、连接测试、读写能力开关、审批前字段预览、审批绑定与写前复核、写后回读验证、变更审计和 24 小时限时回档；已通过类型检查、**81 项默认通过测试**、构建与浏览器/Electron 冒烟，并使用本机真实 myBlog 后端完成了读取、审批更新、验证、回档与清理的真实联调。联调同时发现 myBlog 自身 `POST /api/blog/create` 因 `posts.postsId` 无默认值返回 HTTP 500，已作为外部缺陷如实记录，未修改 myBlog 源码、表结构或既有文章。**内置 MCP 与连接器整改已完成用户提出的四项问题**：API 连接器四步新手引导只在首次空列表进入时自动展示一次，已展示状态保存在本机；连接器改为按连接器分标签页展示；变更审计只跟随当前标签页过滤，已删除连接器的审计保留在归档标签页；内置 MCP 的 17 个工具支持逐个设置是否需要审批，只读查看类默认免审批、写入/删除/网络请求等默认需审批，覆盖值按用户保存。**界面调整**：侧栏底部的模型、MCP 服务、技能、API 连接器、知识库与“设置”六个配置入口均改为在右侧内容区以页面展示，不再打开弹窗；聊天主区在页面上方被替换，侧栏保持可见并标记当前页，页头提供侧栏开关、返回箭头和标题，页脚提供“返回对话”与原有操作。MCP/技能/连接器的表单与新手引导留在所属设置页内，工具审批、删除与回档确认仍保留弹窗。**加载问题排查与超时加固**：确认当前 GitHub 登录等待来自 `github.com:443` 不可达（约 15 秒超时后提示网络原因）；同时修复模型请求/流无空闲超时与普通本地 API 无默认超时的问题，模型 60 秒无数据或本地 API 60 秒无响应会结束 loading 并给出本地化错误。**Chrome / Google 登录**：在 GitHub Device Flow 之外新增 **使用 Chrome 登录 / Continue with Chrome**；采用 Google OAuth 2.0 Authorization Code + PKCE，系统 Chrome 打开授权页，经本机 loopback 回调与原始页面轮询自动登录；Web 与 Electron 冒烟均已通过，真实 Google 登录需要部署者配置自己的 Desktop OAuth Client ID。**Agent 长任务**：单次运行步数上限由 8 提升至 80，工具结果与时间线预览上限均提升 10 倍；模型因输出长度停止时自动续写，工具结果截断时附带总量与续取说明，达到步数上限时保留已生成内容与工具步骤并提示可继续，不再丢弃中间结果。知识库实际功能、签名安装包、企业策略/RBAC 与团队网关仍按文档明确为后续范围。GitHub OAuth App `LoomWork Local` 已在本机创建，公开 Client ID 已写入被忽略的 `.env`，应用内嵌服务向真实 GitHub 发起 Device Flow 已返回成功；真实 GitHub 账号的最终授权与登录后状态仍待用户完成。
 
 ## 1. 自动化验证结果
@@ -649,3 +650,37 @@ Electron 冒烟截图：
 | --- | --- | --- |
 | `LoomWork-0.1.0-win-x64-setup.exe` | 126,791,004 字节（120.9 MiB） | `34BD182B0805779ABACA9153F64C41B05C7429ED3F579250C36F288019E141E4` |
 | `LoomWork-0.1.0-win-x64.zip` | 161,068,792 字节（153.6 MiB） | `DF454061503A9942762F9A039E25AE2FAC55E979EAB8AF9E74F8737E2E4A06D2` |
+
+## 20. 移除登录，改为单一本地通用工作区（新增，Unreleased）
+
+> 日期：2026-12-31
+>
+> 新增：`src/server/workspace.ts`（单一本地工作区装配与旧数据迁移）、`tests/integration/local-workspace.test.ts`、`tests/unit/config.test.ts`。删除：`src/server/auth/config-store.ts`、`github.ts`、`middleware.ts`、`session-store.ts`、`user-store.ts`、`src/server/routes/auth.ts`、`src/server/user-context.ts`、`src/server/express.d.ts`、`src/shared/auth-config.ts`、`src/client/pages/LoginPage.tsx`、`src/client/components/Avatar.tsx`、`src/client/styles/login.css`、`tests/integration/auth.test.ts`、`tests/integration/github-setup.test.ts`、`tests/helpers/fake-github.ts`、`scripts/github-login-smoke.mjs`、`scripts/electron-github-smoke.mjs`、`scripts/fake-github-upstream.mjs`，以及 6 张登录/账号截图。
+>
+> 修改：`src/server/config.ts`、`services.ts`、`app.ts`、`index.ts`、`chat/run-registry.ts`、`storage/paths.ts`、各业务路由、`src/shared/types.ts`、`src/server/utils.ts`、`src/client/App.tsx`、`AppHeader.tsx`、`lib/api.ts`、`main.tsx`、`locales/*`、`styles/*`、`package.json`、`.env.example`、`scripts/ui-smoke.mjs`、`scripts/electron-smoke.mjs`；同步 README、CHANGELOG、SECURITY、CONTRIBUTING、ROADMAP、英文 OVERVIEW、产品规范（0.1.8）、工程规范（0.1.8）、AI 工作台方案与 ADR-0001/0002/0003/0005。
+
+### 20.1 行为变化
+
+- **打开即用**：移除登录页、GitHub Device Flow、Google/Chrome 残留、本地预览档案、账号/用户头像/预览徽章/退出登录、Cookie、本地会话与 `/api/auth/*` 路由。`App` 直接挂载 `AppHeader` 与 `ChatPage`；顶栏仅保留品牌与桌面徽章，启动不再请求认证接口。所有业务 API 直接访问单一 `services.workspace`，`/api/auth/*` 返回 404。
+- **配置本地通用**：模型服务、MCP 服务、技能、API 连接器、会话消息、内置工具审批与连接器审计统一保存在 `<dataDir>/workspace/`。使用同一数据目录的任意本地窗口、浏览器标签或 API 客户端共享全部配置，不再按用户或档案拆分。
+- **旧数据自动迁移**：首次启动若 `workspace/` 不存在，读取旧 `users.json` 的 `lastLoginAt` 选择最近使用的旧账号目录（`users/gh-<id>` 或 `users/demo-<profile>`；索引缺失/损坏时按目录修改时间）。先把该目录完整复制到临时目录，再原子重命名为 `workspace/`；已有工作区永不覆盖。其他旧档案、`users.json`、`sessions.json`、`auth-config.json` 均保留作备份，不再作为有效配置读取，也不会被自动删除。
+- **安全边界**：保留 Host 白名单、Origin/`Sec-Fetch-Site` 校验、1 MB JSON 上限、CSP、密钥不回传与逐工具审批。由于不再有登录，默认只允许回环地址；`WORKLOOM_HOST` 设为非回环地址时必须显式设置 `WORKLOOM_ALLOW_REMOTE=true`，否则启动失败。日志与文档明确说明任何能访问本地服务的人都拥有全部工具能力；CSP 移除 GitHub 头像来源。
+- **脚本与环境**：移除 `test:github-ui`、`test:electron:github`、`dev:demo`、`dev:web:demo`、`start:demo`、`desktop:start:demo`；`WORKLOOM_AUTH_MODE`、`GITHUB_CLIENT_ID`、`WORKLOOM_COOKIE_SECURE` 等旧配置不再被读取。`scripts/electron-smoke.mjs` 增加独立 `--user-data-dir`，避免与正在运行的安装版争抢单实例锁。
+
+### 20.2 验证结果
+
+- `npm run check` 通过（退出码 0）：typecheck、lint、format:check、Vitest、Web/服务端构建、Electron 构建与 `verify:dist`。默认测试为 **18 个测试文件、78 项：77 项通过，1 项真实 myBlog 联调用例默认跳过**（删除认证/登录配置 7 项，新增本地工作区、迁移、回环边界等 5 项）。`npm audit --registry=https://registry.npmjs.org/` 为 0 个漏洞。
+- 新增测试覆盖：无登录访问与 `/api/auth/*` 返回 404；无需 Cookie 即由两个客户端共享模型服务与技能；不生成 `users/`、`sessions.json`、`auth-config.json`；旧档案按 `lastLoginAt` 选择最近一项迁移到 `workspace/`，嵌套文件完整复制，旧目录与旧 `auth-config.json` 保留且无迁移临时目录残留；已有 `workspace/` 不会被覆盖；旧索引损坏时按目录修改时间回退；非回环 `WORKLOOM_HOST` 需显式 opt-in；已删除的登录环境变量被忽略。
+- `npm run test:ui` 通过：浏览器直接进入欢迎页，无登录页、账号控件、顶栏用户信息或退出入口；无需 Cookie 的全新浏览器上下文可直接看到并打开同一份会话。原有模型设置（含已保存密钥掩码/更改/取消）、欢迎页能力与推荐提示词、MCP 工具审批、连接器引导/标签页/审计/回档、主题/语言/字号、持久化、i18n 与移动端断言全部保持通过。因顶栏移除账号区，相关界面截图全部刷新；6 张登录截图已删除。
+- `npm run test:electron` 通过（Electron 45.8.3）：使用隔离 `--user-data-dir` 启动真实 Electron，验证内嵌服务、preload 桥、无登录/账号控件，以及直接打开本地工作区与聊天壳；更新 `docs/assets/desktop-chat.png`。本轮不再因用户运行中的安装版占用默认单实例锁而跳过标准 Electron 冒烟。
+- 重新执行 `npm run dist:win` 后，在隔离 ASCII 目录和独立 `--user-data-dir` 中验证打包应用（`isPackaged=true`，退出后清理测试目录，用户运行中的安装版未被打断）：
+  - 无登录页、账号徽章、用户信息或退出按钮，直接进入欢迎页；`/api/auth/config` 与 `/api/auth/me` 返回 404；即使设置旧的 `WORKLOOM_AUTH_MODE=demo` 与 `GITHUB_CLIENT_ID` 也直接进入本地工作区。
+  - 在未登录状态下可通过 API 创建模型服务；换用另一个 Electron 用户目录（profile B）、使用同一 `WORKLOOM_DATA_DIR` 后直接读取到同一模型配置，确认配置本地通用。
+  - 用包含两个旧档案的合成数据验证：最近使用的 `gh-222222` 被迁移到 `workspace/providers.json`，旧的两个用户目录与 `auth-config.json` 保持原样，迁移临时目录不存在；`isPackaged=true` 且无渲染错误。
+  - 真实用户数据目录 `%APPDATA%\LoomWork` 未被测试改动；当前机器安装版首次升级启动时会将最近使用的旧档案自动迁移到其 `workspace/`。
+- 重新打包后的桌面副本 `C:\Users\qqq\Desktop\LoomWork-Install\` 已更新，两个文件均带 Medium 完整性标签：
+
+| 新产物 | 大小 | SHA-256 |
+| --- | --- | --- |
+| `LoomWork-0.1.0-win-x64-setup.exe` | 126,777,520 字节（120.9 MiB） | `F9C0CE0F9885A67422538F788378BF1076FA17E5767FA4D8DD14A9758CEA8F37` |
+| `LoomWork-0.1.0-win-x64.zip` | 161,051,905 字节（153.6 MiB） | `88E04417199D2EC2A9997E95C5A21903105600A4A6BF502C52C2CC3F62BF0FF3` |
