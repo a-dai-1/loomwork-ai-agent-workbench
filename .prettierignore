@@ -1,0 +1,15 @@
+node_modules
+dist
+coverage
+.data*
+.tmp
+data
+.npm-cache
+.research
+package-lock.json
+docs
+README.md
+README.zh-CN.md
+CHANGELOG.md
+ROADMAP.md
+LICENSE

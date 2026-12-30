@@ -1,0 +1,104 @@
+/* global window */
+import { existsSync } from 'node:fs';
+import { mkdir, rm } from 'node:fs/promises';
+import path from 'node:path';
+import process from 'node:process';
+import { _electron as electron } from 'playwright-core';
+import { resolveElectronBinary } from './electron-binary.mjs';
+
+const root = process.cwd();
+const assetsDir = path.join(root, 'docs', 'assets');
+const dataDir = path.join(root, '.data', 'electron-smoke');
+const executablePath = resolveElectronBinary();
+
+function assert(condition, message) {
+  if (!condition) throw new Error(`Electron smoke assertion failed: ${message}`);
+}
+
+assert(existsSync(executablePath), `Electron executable not found: ${executablePath}`);
+assert(
+  existsSync(path.join(root, 'dist', 'electron', 'main.cjs')),
+  'Build the desktop bundle first with "npm run desktop:build".',
+);
+assert(
+  existsSync(path.join(root, 'dist', 'web', 'index.html')),
+  'Build the renderer first with "npm run desktop:build".',
+);
+
+await mkdir(assetsDir, { recursive: true });
+await rm(dataDir, { recursive: true, force: true });
+
+const env = { ...process.env };
+delete env.ELECTRON_RUN_AS_NODE;
+delete env.LOOMWORK_DEV_SERVER_URL;
+env.WORKLOOM_AUTH_MODE = 'demo';
+env.WORKLOOM_DATA_DIR = dataDir;
+env.ELECTRON_DISABLE_SECURITY_WARNINGS = 'true';
+
+let app;
+const pageErrors = [];
+try {
+  app = await electron.launch({
+    executablePath,
+    args: ['.'],
+    cwd: root,
+    env,
+    timeout: 60_000,
+  });
+  const page = await app.firstWindow({ timeout: 60_000 });
+  page.on('console', (message) => {
+    if (message.type() !== 'error') return;
+    if (message.text().includes('status of 401')) return;
+    pageErrors.push(`console: ${message.text()}`);
+  });
+  page.on('pageerror', (error) => pageErrors.push(`pageerror: ${error.message}`));
+
+  await page.getByRole('button', { name: /Alex Chen/ }).waitFor({ timeout: 20_000 });
+  const bridge = await page.evaluate(() => window.loomworkDesktop ?? null);
+  assert(bridge?.isElectron === true, 'preload bridge was not exposed');
+  assert(Boolean(bridge?.versions?.electron), 'Electron version missing from bridge');
+  assert(
+    page.url().startsWith('http://127.0.0.1:'),
+    'renderer must load from the embedded service',
+  );
+  assert((await page.title()) === 'LoomWork', 'unexpected window title');
+  const name = await app.evaluate(({ app: electronApp }) => electronApp.getName());
+  assert(name === 'LoomWork', `unexpected application name: ${name}`);
+  await page.screenshot({ path: path.join(assetsDir, 'desktop-login.png') });
+
+  await page.getByRole('button', { name: /Alex Chen/ }).click();
+  await page.locator('.chat-welcome').waitFor();
+  assert(
+    (await page
+      .locator('.chat-sidebar__footer .chat-mcp-btn:not(.chat-sidebar__settings-btn)')
+      .count()) === 5,
+    'sidebar configuration entries',
+  );
+  assert(
+    (await page.locator('.chat-sidebar__settings-btn').count()) === 1,
+    'sidebar settings entry missing',
+  );
+  assert(
+    (await page.locator('.chat-sidebar__footer-divider').count()) === 1,
+    'sidebar settings divider missing',
+  );
+  assert(
+    (await page.locator('.app-header .lang-switch').count()) === 0,
+    'header language switch should be removed',
+  );
+  assert((await page.locator('#chat-model-select').count()) === 1, 'model selector missing');
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: path.join(assetsDir, 'desktop-chat.png') });
+
+  assert(pageErrors.length === 0, `renderer reported errors: ${pageErrors.join(' | ')}`);
+  console.log(
+    `Electron smoke passed (Electron ${bridge.versions.electron}): embedded service, preload bridge, desktop login, chat shell.`,
+  );
+} catch (error) {
+  console.error(error instanceof Error ? (error.stack ?? error.message) : String(error));
+  if (pageErrors.length > 0) console.error('Renderer errors:', pageErrors);
+  process.exitCode = 1;
+} finally {
+  if (app) await app.close().catch(() => undefined);
+  await rm(dataDir, { recursive: true, force: true }).catch(() => undefined);
+}

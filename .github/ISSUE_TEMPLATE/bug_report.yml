@@ -1,0 +1,72 @@
+name: Bug report
+description: Report reproducible incorrect behavior in LoomWork
+title: 'bug: '
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Do **not** paste API keys, tokens, cookies, personal data, or unredacted local files. Security vulnerabilities belong in the private process described in SECURITY.md.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: A clear description of the bug and its impact.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Sign in with...
+        2. Configure...
+        3. Send...
+        4. Observe...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior and error codes
+      description: Include stable error codes or sanitized excerpts. Never include secrets.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: LoomWork version or commit
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: Windows 11 / Node 22.x / Chrome 1xx; or Linux / ...
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: How are you running it?
+      options:
+        - Built app (npm run build && npm start)
+        - Development server (npm run dev)
+        - Local preview mode (demo)
+        - Other
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I searched existing issues and this is not a duplicate.
+          required: true
+        - label: I removed all secrets, tokens, personal data, and private content from this report.
+          required: true

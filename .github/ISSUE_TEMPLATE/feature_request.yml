@@ -1,0 +1,46 @@
+name: Feature request
+description: Propose a new capability or a meaningful improvement
+title: 'feat: '
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        LoomWork is local-first and keeps a narrow security boundary. Before proposing a feature, read the product specification and engineering standards in docs/zh-CN. Describe the problem first, then the proposed solution.
+  - type: textarea
+    id: problem
+    attributes:
+      label: User problem
+      description: Who has what problem, in which workflow, and why do current features not solve it?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe behavior, affected areas (identity, models, MCP, skills, knowledge, UI, i18n), and alternatives considered.
+    validations:
+      required: true
+  - type: textarea
+    id: security
+    attributes:
+      label: Security, privacy, and data implications
+      description: Does it change storage, permissions, tool approval, secrets handling, external network access, or local-only guarantees?
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: How should maintainers verify the feature? Link or reference requirement areas from the product specification.
+    validations:
+      required: true
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope checks
+      options:
+        - label: This request fits the local-first architecture, or it explicitly explains why a different deployment mode is needed.
+          required: true
+        - label: I understand the knowledge base is intentionally an in-development entry in v0.1 and proposals should say whether they target v0.2 or later.
+          required: true

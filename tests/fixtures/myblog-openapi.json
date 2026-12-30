@@ -1,0 +1,203 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "myBlog Blog API (test fixture)",
+    "version": "1.0.0",
+    "description": "A LoomWork test fixture authored from the existing myBlog API docs. It is not part of myBlog and does not modify it."
+  },
+  "servers": [{ "url": "http://127.0.0.1:3002" }],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT" }
+    },
+    "schemas": {
+      "Article": {
+        "type": "object",
+        "properties": {
+          "postsId": { "type": "integer" },
+          "title": { "type": "string" },
+          "summary": { "type": "string" },
+          "content": { "type": "string" },
+          "tag": { "type": "string" },
+          "status": { "type": "integer" },
+          "is_featured": { "type": "integer" },
+          "view_count": { "type": "integer" }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/api/select/tags": {
+      "get": {
+        "operationId": "getTags",
+        "summary": "获取标签列表",
+        "description": "获取 myBlog 当前可用的文章标签列表。",
+        "tags": ["Select"],
+        "responses": {
+          "200": { "description": "标签列表" }
+        }
+      }
+    },
+    "/api/blog/articles": {
+      "get": {
+        "operationId": "listArticles",
+        "summary": "获取文章列表",
+        "description": "分页获取公开文章，可按标签、关键词或精选状态筛选。",
+        "tags": ["Blog"],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "default": 1 }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 10 }
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "isFeatured",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "enum": [0, 1] }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "文章列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "list": {
+                          "type": "array",
+                          "items": { "$ref": "#/components/schemas/Article" }
+                        },
+                        "total": { "type": "integer" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/blog/article/{postsId}": {
+      "get": {
+        "operationId": "getArticle",
+        "summary": "获取文章详情",
+        "description": "按文章 ID 获取一篇文章的完整内容。",
+        "tags": ["Blog"],
+        "parameters": [
+          {
+            "name": "postsId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer" },
+            "description": "文章 ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "文章详情",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "data": { "$ref": "#/components/schemas/Article" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/blog/create": {
+      "post": {
+        "operationId": "createArticle",
+        "summary": "新增文章",
+        "description": "创建一篇文章。所有字段必填。",
+        "tags": ["Blog"],
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["title", "summary", "content", "isFeatured", "tag", "isPublish"],
+                "properties": {
+                  "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+                  "summary": { "type": "string", "minLength": 1 },
+                  "content": { "type": "string", "minLength": 1 },
+                  "isFeatured": { "type": "boolean" },
+                  "tag": { "type": "string", "minLength": 1 },
+                  "isPublish": { "type": "boolean" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "文章创建成功" }
+        }
+      }
+    },
+    "/api/blog/update": {
+      "post": {
+        "operationId": "updateArticle",
+        "summary": "更新文章",
+        "description": "按文章 ID 部分更新文章字段。至少提供一个要修改的字段。",
+        "tags": ["Blog"],
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["postsId"],
+                "properties": {
+                  "postsId": { "type": "integer", "description": "要更新的文章 ID" },
+                  "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+                  "summary": { "type": "string", "minLength": 1 },
+                  "content": { "type": "string", "minLength": 1 },
+                  "isFeatured": { "type": "boolean" },
+                  "tag": { "type": "string", "minLength": 1 },
+                  "isPublish": { "type": "boolean" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "文章更新成功" }
+        }
+      }
+    }
+  }
+}
