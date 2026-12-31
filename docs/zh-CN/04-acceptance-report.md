@@ -684,3 +684,35 @@ Electron 冒烟截图：
 | --- | --- | --- |
 | `LoomWork-0.1.0-win-x64-setup.exe` | 126,777,520 字节（120.9 MiB） | `F9C0CE0F9885A67422538F788378BF1076FA17E5767FA4D8DD14A9758CEA8F37` |
 | `LoomWork-0.1.0-win-x64.zip` | 161,051,905 字节（153.6 MiB） | `88E04417199D2EC2A9997E95C5A21903105600A4A6BF502C52C2CC3F62BF0FF3` |
+
+## 21. 修复 Windows 本地打包失败（新增，Unreleased）
+
+> 日期：2026-12-31
+>
+> 修改：`vite.config.ts`、新增 `scripts/package-win.mjs`、`package.json`（`dist:win` 改为运行打包脚本）；同步 README、README.zh-CN、CHANGELOG 与工程规范。应用运行时代码未改变。
+
+### 21.1 根因
+
+- 通过 `%LOCALAPPDATA%\npm-cache\_logs` 确认用户在 08:35 运行过 `npm run dist:win` 并以退出码 1 结束；按默认终端环境复现后，失败发生在 `vite build`，尚未进入 electron-builder：
+  `[vite:esbuild-transpile] remove C:\Users\qqq\AppData\Local\Temp\esbuild-<hash>: Access is denied.`
+  该终端的系统临时目录不允许 Vite 嵌套 esbuild 服务删除其 stdin 临时文件，导致约 5 秒后失败。
+- 将构建临时目录切到项目内 `.tmp/` 后可继续进入 electron-builder；随后在未设置镜像的默认环境中又复现下载失败：
+  `connect ETIMEDOUT 20.205.243.166:443`。本机无法直连 GitHub Release 下载 Electron；原有打包命令要求人工先设置 `ELECTRON_MIRROR` 与 `ELECTRON_BUILDER_BINARIES_MIRROR`。
+
+### 21.2 修复
+
+- `vite.config.ts` 在加载时创建并切换到项目内 `.tmp/`，为 Vite 与其嵌套 esbuild 设置 `TEMP`、`TMP`、`TMPDIR`。这同时修复 `npm run build:web`、`npm run build`、`npm run dev` 与 `npm run check` 在受限临时目录下的同类失败。
+- 新增 `scripts/package-win.mjs`，`npm run dist:win` 现在由该脚本执行：创建 `.tmp/` 并为整个 `desktop:build` + electron-builder 链设置临时目录；清除从终端继承的 `ELECTRON_RUN_AS_NODE`；未设置时默认将 `ELECTRON_MIRROR` 指向 `https://npmmirror.com/mirrors/electron/`、`ELECTRON_BUILDER_BINARIES_MIRROR` 指向 `https://npmmirror.com/mirrors/electron-builder-binaries/`。环境变量仍可覆盖这两个默认镜像。
+
+### 21.3 验证结果
+
+- 修复后用默认环境（`TEMP=C:\Users\qqq\AppData\Local\Temp`、继承 `ELECTRON_RUN_AS_NODE=1`、未设置镜像）运行 `npm run build:web`，Vite 构建在约 5 秒内成功（修复前必现 Access is denied）。
+- 同一默认环境下直接运行 `npm run dist:win` 成功（退出码 0），无需手工设置临时目录、镜像或清理 `ELECTRON_RUN_AS_NODE`；生成 NSIS 安装包、zip 与 blockmap。
+- `npm run check` 通过（退出码 0）：18 个测试文件、78 项测试（77 项通过，1 项真实 myBlog 联调跳过），Web/服务端/Electron 构建与 `verify:dist` 均通过。
+- 对最终安装包内容（`release/win-unpacked` 的隔离副本）再次运行打包应用冒烟通过：`isPackaged=true`、无登录页直接进入本地工作区、认证接口返回 404、跨 Electron 配置目录共享本地数据、最近使用的旧档案自动迁移。测试结束后清理隔离目录。
+- 桌面副本 `C:\Users\qqq\Desktop\LoomWork-Install\` 已用本次成功构建更新，两个文件均带 Medium 完整性标签；下方校验值取代第 20 节的临时构建校验值：
+
+| 最终产物 | 大小 | SHA-256 |
+| --- | --- | --- |
+| `LoomWork-0.1.0-win-x64-setup.exe` | 126,777,520 字节（120.9 MiB） | `756DC7AB70C753E4EA2BE44605D019C64F81DF78960B4CD1F673E06B1BDA3A25` |
+| `LoomWork-0.1.0-win-x64.zip` | 161,051,905 字节（153.6 MiB） | `144FC4458755D9EC196AA896E2B36650D99FD90D93ED0F0318D9D4F63D299CB3` |

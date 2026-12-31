@@ -121,7 +121,7 @@ npm run dist:mac   # macOS x64 + arm64：dmg + zip；必须在 macOS 上运行
 
 如果本地构建位于受限或沙箱工作区内，生成的文件可能继承 **Low** 完整性级别（`icacls <文件>` 会显示 `Mandatory Label\Low Mandatory Level`）。Windows 会以低完整性启动这样的安装程序，可能导致安装失败或静默退出。运行前请把安装包和 zip 复制到普通目录（如桌面或下载文件夹；复制会去除继承的标签）。本地构建也可以对生成的安装包执行 `icacls <安装包路径> /setintegritylevel Medium` 提升标签。这只会影响受限工作区中的本地构建，不影响应用代码或正常下载。
 
-首次构建会下载 Electron 运行时以及 NSIS/winCodeSign 工具。若 GitHub Release 下载缓慢或被阻断，可设置 `ELECTRON_MIRROR`（例如 `https://npmmirror.com/mirrors/electron/`）与 `ELECTRON_BUILDER_BINARIES_MIRROR`（例如 `https://npmmirror.com/mirrors/electron-builder-binaries/`）后重试。镜像属于可选的第三方下载源，请使用你信任的来源。
+首次构建会下载 Electron 运行时以及 NSIS/winCodeSign 工具。在 Windows 上，`npm run dist:win` 会创建被 Git 忽略的 `.tmp` 目录，并把 `TEMP`、`TMP`、`TMPDIR` 指向该目录来执行前端/Electron 构建与 electron-builder，避免受限终端中临时文件访问失败。脚本在未设置环境变量时默认把 `ELECTRON_MIRROR` 设为 `https://npmmirror.com/mirrors/electron/`，把 `ELECTRON_BUILDER_BINARIES_MIRROR` 设为 `https://npmmirror.com/mirrors/electron-builder-binaries/`。这两个第三方镜像默认值只用于打包工具下载；可将变量改为其他镜像或官方 GitHub 下载地址来覆盖。
 
 默认产物**未签名**。Windows SmartScreen 可能提示风险，macOS Gatekeeper 在常规分发前需要 Developer ID 签名与公证。请通过 electron-builder 的标准环境变量提供你自己的凭据：Windows `.pfx` 或 macOS `Developer ID Application` 证书使用 `CSC_LINK` + `CSC_KEY_PASSWORD`；发布时进行 Apple 公证还需 `APPLE_ID`、`APPLE_APP_SPECIFIC_PASSWORD`、`APPLE_TEAM_ID`（或 App Store Connect API Key 变量）等。仓库不包含证书、凭据、签名脚本或发布令牌。
 

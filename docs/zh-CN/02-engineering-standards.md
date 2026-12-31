@@ -411,6 +411,7 @@ UI 变更额外运行 `npm run test:ui`；桌面壳变更额外运行 `npm run t
 - 发布检查：需求验收表、数据 Schema 兼容性（`meta.json` 的 `schemaVersion`）、依赖安全公告、许可证与第三方声明、README 截图更新，以及目标平台打包与打包应用启动冒烟。
 - 破坏性数据迁移必须提供只增不减的 migration 与回滚说明。
 - 不发布 npm 包；可通过源码运行（`npm run desktop:build && npm run desktop:start`）或未签名的安装包分发：Windows x64 使用 `npm run dist:win` 生成 NSIS 与 zip，macOS 使用 `npm run dist:mac` 生成 x64/arm64 的 dmg 与 zip（必须在 macOS 构建）。后续补充代码签名/公证、自动更新与容器打包。
+- Windows 打包由 `scripts/package-win.mjs` 执行：构建临时目录固定在项目内 `.tmp/`（`TEMP`/`TMP`/`TMPDIR`），清除继承的 `ELECTRON_RUN_AS_NODE`；未设置时默认使用 npmmirror 的 Electron 与 electron-builder 二进制源，均可用环境变量覆盖。Vite 配置同样将临时目录指向 `.tmp/`，避免系统临时目录受限时 esbuild 清理失败。
 
 ## 10. 开源治理与安全披露
 
