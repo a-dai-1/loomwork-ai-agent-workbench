@@ -1,10 +1,14 @@
 # LoomWork
 
-**本地优先的开源桌面 AI 工作台。** 自带模型，连接 MCP 工具，把现有 HTTP API 变成带审批的 Agent 工具，按需加载技能，把数据留在自己的机器上。LoomWork 使用 Electron + React + TypeScript，主进程内嵌本地回环服务；同时保留浏览器模式。
+**本地优先的开源桌面 AI 工作台。** 自带模型，连接 MCP 工具，把现有 HTTP API 变成可按接口配置审批的 Agent 工具，按需加载技能，把数据留在自己的机器上。LoomWork 使用 Electron + React + TypeScript，主进程内嵌本地回环服务；同时保留浏览器模式。
 
-[English](./README.md) · [产品方案](./docs/zh-CN/01-product-spec.md) · [工程规范](./docs/zh-CN/02-engineering-standards.md) · [AI 工作台可执行方案](./docs/zh-CN/03-ai-workbench-plan.md)
+[English](./README.md) · [界面预览](#界面预览) · [快速开始](#快速开始) · [架构与数据](#架构与数据) · [质量与测试](#质量与测试)
 
-![LoomWork 桌面窗口](./docs/assets/desktop-chat.png)
+[产品方案](./docs/zh-CN/01-product-spec.md) · [工程规范](./docs/zh-CN/02-engineering-standards.md) · [AI 工作台可执行方案](./docs/zh-CN/03-ai-workbench-plan.md)
+
+![LoomWork 桌面窗口（中文界面）](./docs/assets/desktop-chat-zh.png)
+
+*本页使用中文界面截图；英文界面截图见 [README.md](./README.md) 的 Screenshots 图库。*
 
 ## 为什么做 LoomWork
 
@@ -13,7 +17,7 @@
 - **本地优先**：会话、模型密钥、MCP 配置、连接器与技能统一保存在一份本地 JSON 工作区中；界面偏好保存在 IndexedDB。无数据库、无遥测、不依赖自建云端。
 - **无需登录，一个本地工作区**：打开应用即可操作。使用同一数据目录的本地窗口与浏览器标签共享模型、工具、连接器、技能、会话与审批设置；没有账号、会话或按用户隔离的档案。
 - **工具必须经许可**：外部 MCP 工具默认逐次审批，只有用户明确为某服务开启自动执行才会跳过审批；API 连接器的所有接口默认可用，并按接口提供审批开关：GET 默认无需批准，其他方法默认需要批准。内置 MCP 工具按工具逐个设置审批：只读查看类默认免审批，写入、删除、网络请求等默认需要审批。用户拒绝会如实回传给模型。
-- **现有 API 不改代码即可成为工具**：导入 OpenAPI 或 Swagger 文档创建连接器。读接口可提供给 Agent；写接口默认关闭，启用后每次都需要审批，审批窗口展示字段修改前后，提交前核对当前资源，写后回读验证，并保留可审计的限时回档路径。
+- **现有 API 不改代码即可成为工具**：导入 OpenAPI 3.x 或 Swagger 2.0 文档创建连接器。所有接口默认可用；GET 默认无需批准，其他方法默认需要批准，每个接口都有独立的“可用”和“需要批准”开关。写入会展示修改前后差异、提交前核对当前资源、写后回读验证，并保留可审计的限时回档路径；开启批准时先等待你的批准。也可以用当前配置的模型从接口说明、仓库源码或粘贴文本生成文档。
 - **从核心开始开源**：Apache-2.0、严格 TypeScript、中英双语、自动化测试与文档。
 
 ## 功能状态
@@ -35,9 +39,39 @@
 | 持久化 | 已实现 | 所有业务数据共用一个本地 JSON 工作区并原子写入；浏览器 IndexedDB 仅保存界面偏好；JSON 与 IndexedDB 是仅有的存储 |
 | 桌面外壳 | 已实现 | Electron 45 窗口启动同一套本地服务（随机回环端口）；渲染进程启用沙箱、最小预加载桥；外链交由系统浏览器打开；浏览器模式保留 |
 
-![LoomWork 工具审批界面](./docs/assets/chat-approval.png)
+## 界面预览
 
-更多界面：[Electron 对话外壳](./docs/assets/desktop-chat.png) · [欢迎页](./docs/assets/chat-welcome.png) · [模型设置页](./docs/assets/model-settings.png) · [含内置 MCP 的 MCP 服务页](./docs/assets/mcp-settings.png) · [内置 MCP 逐工具审批](./docs/assets/mcp-builtin-settings.png) · [API 连接器标签页](./docs/assets/connector-tabs.png) · [API 连接器页](./docs/assets/connector-settings.png) · [API 连接器新手引导](./docs/assets/connector-guide.png) · [引导第 4 步](./docs/assets/connector-guide-rollback.png) · [连接器导入表单](./docs/assets/connector-form.png) · [AI 生成 API 文档的源内容](./docs/assets/connector-ai-input.png) · [AI 生成结果确认](./docs/assets/connector-ai-review.png) · [嵌套 API 文档表格](./docs/assets/api-doc-table.png) · [连接器审批预览](./docs/assets/chat-connector-approval.png) · [连接器变更审计](./docs/assets/connector-change.png) · [连接器回档后](./docs/assets/connector-rolled-back.png) · [技能页](./docs/assets/skill-settings.png) · [知识库页](./docs/assets/kb-settings.png) · [外观设置页（暗色）](./docs/assets/appearance-settings.png) · [外观设置页（亮色）](./docs/assets/appearance-settings-light.png) · [移动端设置页](./docs/assets/settings-mobile.png) · [亮色主题](./docs/assets/chat-light.png) · [亮色主题 24px](./docs/assets/chat-light-24.png) · [亮色主题对话](./docs/assets/chat-light-messages.png) · [回答与工具时间线](./docs/assets/chat.png) · [中文界面](./docs/assets/chat-zh.png) · [移动端](./docs/assets/chat-mobile.png)
+以下截图均为**中文界面**；英文界面截图见 [README.md](./README.md) 的 Screenshots 图库。
+
+### 对话与本地工作区
+
+| 欢迎页 | MCP 工具审批 |
+| --- | --- |
+| [![欢迎页](./docs/assets/chat-welcome-zh.png)](./docs/assets/chat-welcome-zh.png) | [![MCP 工具审批](./docs/assets/chat-approval-zh.png)](./docs/assets/chat-approval-zh.png) |
+| **中文对话与工具时间线** | **亮色主题** |
+| [![中文对话与工具时间线](./docs/assets/chat-zh.png)](./docs/assets/chat-zh.png) | [![亮色主题欢迎页](./docs/assets/chat-light-zh.png)](./docs/assets/chat-light-zh.png) |
+
+更多对话视图：[Electron 中文窗口](./docs/assets/desktop-chat-zh.png) · [亮色主题 24px](./docs/assets/chat-light-24-zh.png) · [亮色主题对话](./docs/assets/chat-light-messages-zh.png) · [移动端对话](./docs/assets/chat-mobile-zh.png) · [移动端设置页](./docs/assets/settings-mobile-zh.png)
+
+### API 连接器
+
+| 操作卡片：可用与需要批准开关 | AI 生成文档确认 |
+| --- | --- |
+| [![API 连接器页](./docs/assets/connector-settings-zh.png)](./docs/assets/connector-settings-zh.png) | [![AI 生成文档确认](./docs/assets/connector-ai-review-zh.png)](./docs/assets/connector-ai-review-zh.png) |
+| **嵌套入参表格** | **连接器写入审批** |
+| [![嵌套 API 文档表格](./docs/assets/api-doc-table-zh.png)](./docs/assets/api-doc-table-zh.png) | [![连接器写入审批](./docs/assets/chat-connector-approval-zh.png)](./docs/assets/chat-connector-approval-zh.png) |
+
+更多连接器视图：[标签页](./docs/assets/connector-tabs-zh.png) · [新手引导第 1 步](./docs/assets/connector-guide-zh.png) · [引导第 4 步](./docs/assets/connector-guide-rollback-zh.png) · [导入表单](./docs/assets/connector-form-zh.png) · [AI 源内容](./docs/assets/connector-ai-input-zh.png) · [变更审计](./docs/assets/connector-change-zh.png) · [回档后](./docs/assets/connector-rolled-back-zh.png)
+
+### 模型、MCP、技能与设置
+
+| 模型设置 | MCP 服务与内置工具 |
+| --- | --- |
+| [![模型设置](./docs/assets/model-settings-zh.png)](./docs/assets/model-settings-zh.png) | [![MCP 服务与内置 MCP](./docs/assets/mcp-settings-zh.png)](./docs/assets/mcp-settings-zh.png) |
+| **内置 MCP 逐工具审批** | **外观与通用设置** |
+| [![内置 MCP 逐工具审批](./docs/assets/mcp-builtin-settings-zh.png)](./docs/assets/mcp-builtin-settings-zh.png) | [![外观与通用设置](./docs/assets/appearance-settings-zh.png)](./docs/assets/appearance-settings-zh.png) |
+
+更多视图：[亮色外观设置](./docs/assets/appearance-settings-light-zh.png) · [技能](./docs/assets/skill-settings-zh.png) · [知识库](./docs/assets/kb-settings-zh.png)
 
 ## 快速开始
 
@@ -62,7 +96,7 @@ npm ci
 npm run dev
 ```
 
-该命令先构建 Electron 主进程/预加载产物，再启动 API（`http://127.0.0.1:8787`）与 Vite（`http://localhost:5173`），最后打开加载 Vite 渲染层的 Electron 窗口。窗口直接进入唯一的本地工作区。通过侧栏底部的 **Models** 打开模型设置，可配置任意 OpenAI 兼容服务；连接测试会真实请求你填写的 `/chat/completions`。侧栏“知识库”下方分隔线后的独立 **设置** 行打开 **显示与通用设置**，可切换主题、语言和通用字体大小。
+该命令先构建 Electron 主进程/预加载产物，再启动 API（`http://127.0.0.1:8787`）与 Vite（`http://localhost:5173`），最后打开加载 Vite 渲染层的 Electron 窗口。窗口直接进入唯一的本地工作区。通过侧栏底部的 **模型设置** 打开模型设置页，可配置任意 OpenAI 兼容服务；连接测试会真实请求你填写的 `/chat/completions`。侧栏“知识库”下方分隔线后的独立 **设置** 行打开 **显示与通用设置**，可切换主题、语言和通用字体大小。
 
 以构建后的桌面应用方式运行：
 
@@ -84,7 +118,7 @@ npm run build && npm start            # 构建后的单服务，打开 http://12
 
 ### 3. 把现有 API 接入为 Agent 工具
 
-首次打开且连接器列表为空时，LoomWork 会自动展示四步新手引导：准备 API 文档、添加并测试连接器、在对话中调用、查看验证与回档。看过之后本机会记住，不再自动弹出；之后可以随时点击设置页中的 **新手引导** 重新查看。走完最后一步点击 **开始添加连接器** 会直接进入表单。截图见 [引导第 1 步](./docs/assets/connector-guide.png) 与 [引导第 4 步](./docs/assets/connector-guide-rollback.png)。
+首次打开且连接器列表为空时，LoomWork 会自动展示四步新手引导：准备 API 文档、添加并测试连接器、在对话中调用、查看验证与回档。看过之后本机会记住，不再自动弹出；之后可以随时点击设置页中的 **新手引导** 重新查看。走完最后一步点击 **开始添加连接器** 会直接进入表单。截图见 [引导第 1 步](./docs/assets/connector-guide-zh.png) 与 [引导第 4 步](./docs/assets/connector-guide-rollback-zh.png)。
 
 1. 在侧栏底部打开 **API 连接器**，选择 **添加连接器**。
 2. 填写基础地址，选择认证方式（**无需认证**、**Bearer 令牌**或**自定义请求头**），填写凭据，并粘贴或载入 OpenAPI 3.x / Swagger 2.0 的 JSON 或 YAML 文档。无法表示的接口会以导入提示列出，不会被静默丢弃。
@@ -203,7 +237,7 @@ React SPA（生产为 Vite 构建产物；开发期加载 Vite 开发服务器�
 │   ├── providers.json             # 含本地 API Key
 │   ├── mcp-servers.json           # 外部服务；内置工具审批覆盖值
 │   ├── skills.json
-│   ├── connectors.json            # 加密凭据与导入的能力
+│   ├── connectors.json            # 加密凭据、能力、可用与审批开关
 │   ├── connector-changes.json     # 写入审计、验证与回档数据
 │   ├── connector-secrets.key      # 未设置环境变量时生成的密钥
 │   ├── workspace/                 # 内置 MCP 文件工具沙箱
@@ -259,11 +293,11 @@ npm run test:electron  # 真实 Electron 冒烟；需先执行 desktop:build，�
 - 外观偏好校验（字号预设与自定义边界），以及侧栏设置入口/分隔线、顶栏无语言切换、统一自绘下拉框、主题、语言、字号、非法自定义输入和刷新持久化的浏览器冒烟覆盖。
 - 技能初始状态：新本地工作区列表为空，遗留内置记录不展示，Agent 用例自行创建所需自定义技能。
 
-`npm run test:ui` 会直接打开构建后的浏览器应用，确认没有登录页或账号控件，再完成：模型设置页（预设、连接测试、保存、已保存密钥的掩码/更改/取消）→ 欢迎页能力说明与推荐提示词 → MCP 设置页中不可编辑的 LoomWork 内置 MCP 卡片（无服务级启停/编辑/删除控件；17 个工具的审批开关，验证只读/高风险默认值、切换后保存并恢复）以及真实 stdio 外部服务 → API 连接器首次自动出现的新手引导（跳过、刷新页面确认不再自动弹出、从 Guide 重新打开、逐步查看四步）→ 点击 **AI 生成**，上传两个文本文件（并确认图片被跳过）、粘贴内容与补充说明，断言显示当前模型，审查表格中的嵌套字段、类型与缩进，展开原始 JSON，返回修改源内容后重新生成，并点击 **使用此文档**；确认确认前表单始终保持为空、确认后才填入，随后打开表单 **表格查看**，取消表单丢弃该文档并继续原有的本地文件导入流程。保存后还会打开连接器的 **表格查看**，验证解析后的类型、字段说明、无说明时的占位符和嵌套请求体字段。随后断言所有接口默认可用、GET 默认“无需批准”、非 GET 默认“需批准”，并分别切换“可用”和“需要批准”开关关闭再打开以验证持久化。其余覆盖包括测试连接 → 创建第二个连接器，验证标签页切换、卡片隔离和保存后选中状态 → 技能设置页（新工作区为空状态）与知识库页 → 知识库下方独立 **设置** 行（位置、图标与分隔线断言；亮/暗主题、CN/EN、20/18/24 字号与非法自定义输入）→ 刷新验证主题与字号持久化 → 真实审批弹窗 → 通过设置页切换中文 → 无 Cookie 的全新浏览器上下文直接看到共享配置与会话 → 移动端视口。六个设置入口均断言在右侧内容区以 `role=region` 页面渲染、没有弹窗遮罩或对话框、侧栏高亮当前页；另验证从侧栏直接切换设置页，以及移动端选择设置页会收起抽屉、页面头部保留侧栏开关。末尾连接器写入流程覆盖：真实审批窗口中的字段差异预览、批准后写入并验证、按当前标签页过滤的变更审计，以及在界面中回档并恢复上游值。截图输出到 [`docs/assets`](./docs/assets)。Chrome 不在默认位置时设置 `CHROME_PATH`。
+`npm run test:ui` 会直接打开构建后的浏览器应用，确认没有登录页或账号控件，再完成：模型设置页（预设、连接测试、保存、已保存密钥的掩码/更改/取消）→ 欢迎页能力说明与推荐提示词 → MCP 设置页中不可编辑的 LoomWork 内置 MCP 卡片（无服务级启停/编辑/删除控件；17 个工具的审批开关，验证只读/高风险默认值、切换后保存并恢复）以及真实 stdio 外部服务 → API 连接器首次自动出现的新手引导（跳过、刷新页面确认不再自动弹出、从 Guide 重新打开、逐步查看四步）→ 点击 **AI 生成**，上传两个文本文件（并确认图片被跳过）、粘贴内容与补充说明，断言显示当前模型，审查表格中的嵌套字段、类型与缩进，展开原始 JSON，返回修改源内容后重新生成，并点击 **使用此文档**；确认确认前表单始终保持为空、确认后才填入，随后打开表单 **表格查看**，取消表单丢弃该文档并继续原有的本地文件导入流程。保存后还会打开连接器的 **表格查看**，验证解析后的类型、字段说明、无说明时的占位符和嵌套请求体字段。随后断言所有接口默认可用、GET 默认“无需批准”、非 GET 默认“需批准”，并分别切换“可用”和“需要批准”开关关闭再打开以验证持久化。其余覆盖包括测试连接 → 创建第二个连接器，验证标签页切换、卡片隔离和保存后选中状态 → 技能设置页（新工作区为空状态）与知识库页 → 知识库下方独立 **设置** 行（位置、图标与分隔线断言；亮/暗主题、CN/EN、20/18/24 字号与非法自定义输入）→ 刷新验证主题与字号持久化 → 真实审批弹窗 → 通过设置页切换中文 → 无 Cookie 的全新浏览器上下文直接看到共享配置与会话 → 移动端视口。六个设置入口均断言在右侧内容区以 `role=region` 页面渲染、没有弹窗遮罩或对话框、侧栏高亮当前页；另验证从侧栏直接切换设置页，以及移动端选择设置页会收起抽屉、页面头部保留侧栏开关。末尾连接器写入流程覆盖：真实审批窗口中的字段差异预览、批准后写入并验证、按当前标签页过滤的变更审计，以及在界面中回档并恢复上游值。截图输出到 [`docs/assets`](./docs/assets)：包括本 README 使用的中文界面截图（文件名以 `-zh` 结尾，另含中文对话图 `chat-zh.png`）以及 [README.md](./README.md) 使用的英文截图。Chrome 不在默认位置时设置 `CHROME_PATH`。
 
 `npm run test:myblog` 是对本机 myBlog 后端（`127.0.0.1:3002`）的可选真实联调。测试在该后端的本地 `.env` 中读取 `JWT_SECRET`，在内存中签发短时令牌，启用导入的读取与更新能力，读取一篇临时草稿文章，经 Agent 审批流程修改标题，回读真实验证，再回档恢复标题并删除临时记录。验证所用的 myBlog 版本自身 `POST /api/blog/create` 因 `posts.postsId` 没有默认值/自增而返回 500；因此测试夹具直接插入一条带唯一标题的自有草稿记录，并在结束后精确删除这一条。测试不修改 myBlog 源码、表结构或既有文章。未设置 `LOOMWORK_MYBLOG_LIVE=1` 时，该测试在 `npm test` 中跳过。
 
-`npm run test:electron` 通过 Playwright 启动构建后的 Electron 应用，验证内嵌回环服务可访问、preload 桥存在，以及桌面窗口无需登录即可直接进入聊天壳，并输出 `docs/assets/desktop-chat.png`。无头 Linux 请用 `xvfb-run` 运行。单元、集成、浏览器与 Electron 测试都不会访问外部模型服务或第三方 MCP。
+`npm run test:electron` 通过 Playwright 启动构建后的 Electron 应用，验证内嵌回环服务可访问、preload 桥存在，以及桌面窗口无需登录即可直接进入聊天壳，并输出英文 `docs/assets/desktop-chat.png` 与中文 `docs/assets/desktop-chat-zh.png`。无头 Linux 请用 `xvfb-run` 运行。单元、集成、浏览器与 Electron 测试都不会访问外部模型服务或第三方 MCP。
 
 ## 国际化
 

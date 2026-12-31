@@ -84,6 +84,7 @@ function createFakeModelServer() {
       });
       const lastUserMessage = [...messages].reverse().find((message) => message?.role === 'user');
       const lastUserText = String(lastUserMessage?.content ?? '');
+      const chineseReply = /[\u3400-\u9fff]/.test(lastUserText);
       const connectorWriteTool = tools.find((tool) => {
         const name = String(tool?.function?.name ?? '');
         return (
@@ -188,9 +189,13 @@ function createFakeModelServer() {
       } else if (
         connectorWriteTool &&
         !hasToolResult &&
-        /connector write test/i.test(lastUserText)
+        (/connector write test/i.test(lastUserText) || /连接器写入测试/.test(lastUserText))
       ) {
-        writeDelta({ content: 'I will update the item through the connector. ' });
+        writeDelta({
+          content: chineseReply
+            ? '我将通过连接器更新这个条目。 '
+            : 'I will update the item through the connector. ',
+        });
         writeDelta({
           tool_calls: [
             {
@@ -199,14 +204,21 @@ function createFakeModelServer() {
               type: 'function',
               function: {
                 name: connectorWriteTool.function.name,
-                arguments: JSON.stringify({ id: 1, title: 'Updated from UI smoke' }),
+                arguments: JSON.stringify({
+                  id: 1,
+                  title: chineseReply ? '中文界面演示' : 'Updated from UI smoke',
+                }),
               },
             },
           ],
         });
         writeDelta({}, 'tool_calls');
       } else if (mcpTool && !hasToolResult) {
-        writeDelta({ content: 'I will use the echo tool to check. ' });
+        writeDelta({
+          content: chineseReply
+            ? '我将调用 echo 工具检查一下。 '
+            : 'I will use the echo tool to check. ',
+        });
         writeDelta({
           tool_calls: [
             {
@@ -215,7 +227,12 @@ function createFakeModelServer() {
               type: 'function',
               function: {
                 name: mcpTool.function.name,
-                arguments: JSON.stringify({ text: 'Hello from the UI smoke test', loud: true }),
+                arguments: JSON.stringify({
+                  text: chineseReply
+                    ? '来自中文界面冒烟测试的问候'
+                    : 'Hello from the UI smoke test',
+                  loud: true,
+                }),
               },
             },
           ],
@@ -225,16 +242,20 @@ function createFakeModelServer() {
         const toolMessage = [...messages].reverse().find((message) => message?.role === 'tool');
         const toolContent = String(toolMessage?.content ?? '');
         if (toolContent.includes('"writeCompleted"')) {
-          writeDelta({ content: 'The connector update finished.' });
+          writeDelta({
+            content: chineseReply ? '连接器更新已完成。' : 'The connector update finished.',
+          });
         } else {
           const resultText = toolContent.split('|')[0].trim();
           writeDelta({
-            content: `The echo tool replied: **${resultText}**. Everything is connected.`,
+            content: chineseReply
+              ? `Echo 工具回复：**${resultText}**。连接正常。`
+              : `The echo tool replied: **${resultText}**. Everything is connected.`,
           });
         }
         writeDelta({}, 'stop');
       } else {
-        writeDelta({ content: 'UI smoke response.' });
+        writeDelta({ content: chineseReply ? '中文界面展示回复。' : 'UI smoke response.' });
         writeDelta({}, 'stop');
       }
       res.write('data: [DONE]\n\n');
@@ -1481,6 +1502,258 @@ try {
   );
   await panel.getByRole('button', { name: 'Back to chat' }).click();
   await panel.waitFor({ state: 'hidden' });
+
+  // 12. Chinese screenshot tour for README.zh-CN.md. The application state
+  // below is already seeded by the English flow above, so those screenshots
+  // stay English while this tour produces the matching Chinese-language set.
+  const openZhSettingsPage = async (label) => {
+    await footer.getByRole('button', { name: label }).click();
+    return expectSettingsPage(label);
+  };
+  const openAppearanceZh = async () => {
+    await page.locator('.chat-sidebar__settings-btn').click();
+    const appearance = await expectSettingsPage('显示与通用设置');
+    await appearance.locator('.appearance-panel').waitFor();
+    return appearance;
+  };
+  const backToChatZh = async () => {
+    await panel.getByRole('button', { name: '返回对话', exact: true }).click();
+    await panel.waitFor({ state: 'hidden' });
+  };
+  const startZhChat = async () => {
+    await page.getByRole('button', { name: '新对话', exact: true }).click();
+    await page.locator('.chat-welcome').waitFor();
+    await page.getByText('你好，我是 LoomWork', { exact: true }).waitFor();
+  };
+
+  panel = await openAppearance();
+  await panel.locator('.appearance-choice', { hasText: '简体中文' }).click();
+  await panel.getByRole('heading', { name: '显示与通用设置' }).waitFor();
+  assert(
+    (await page.locator('html').getAttribute('lang')) === 'zh-CN',
+    'the Chinese screenshot tour must switch the interface to zh-CN',
+  );
+  await shot('appearance-settings-zh.png');
+  await closeAppearance(panel);
+
+  const conversationListResponse = await fetch(`${baseUrl}/api/conversations`);
+  const conversationList = await conversationListResponse.json();
+  for (const conversation of conversationList.conversations ?? []) {
+    const deleted = await fetch(`${baseUrl}/api/conversations/${conversation.id}`, {
+      method: 'DELETE',
+    });
+    assert(deleted.ok, 'failed to clear English conversations before the Chinese screenshot set');
+  }
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.locator('.chat-welcome').waitFor();
+  await page.getByText('你好，我是 LoomWork', { exact: true }).waitFor();
+
+  await startZhChat();
+  await shot('chat-welcome-zh.png');
+
+  panel = await openZhSettingsPage('模型设置');
+  await panel.locator('.api-key-saved__value').waitFor();
+  await shot('model-settings-zh.png');
+  await backToChatZh();
+
+  panel = await openZhSettingsPage('MCP 服务');
+  await panel.getByRole('heading', { name: 'MCP 服务' }).waitFor();
+  const zhBuiltinRow = panel.getByTestId('builtin-mcp-row');
+  await zhBuiltinRow.getByText('LoomWork 内置 MCP', { exact: true }).waitFor();
+  await shot('mcp-settings-zh.png');
+  await zhBuiltinRow.locator('.mcp-builtin__tools summary').click();
+  await zhBuiltinRow.getByText('创建或修改文件', { exact: true }).waitFor();
+  await shot('mcp-builtin-settings-zh.png');
+  await backToChatZh();
+
+  panel = await openZhSettingsPage('技能');
+  await panel.getByRole('heading', { name: '技能' }).waitFor();
+  await panel.getByText('还没有技能', { exact: true }).waitFor();
+  await shot('skill-settings-zh.png');
+  await backToChatZh();
+
+  panel = await openZhSettingsPage('知识库');
+  await panel.getByRole('heading', { name: '知识库' }).waitFor();
+  await panel.getByText('开发中', { exact: true }).first().waitFor();
+  await shot('kb-settings-zh.png');
+  await backToChatZh();
+
+  panel = await openZhSettingsPage('API 连接器');
+  await panel.getByRole('heading', { name: 'API 连接器' }).waitFor();
+  await panel.getByRole('tab').first().waitFor();
+  await panel.locator('.connector-row').waitFor();
+  await shot('connector-settings-zh.png');
+
+  await panel.getByRole('button', { name: '新手引导', exact: true }).click();
+  await panel.getByRole('heading', { name: 'API 连接器新手引导' }).waitFor();
+  await panel.getByText('第 1 步，共 4 步', { exact: true }).waitFor();
+  await shot('connector-guide-zh.png');
+  for (const label of ['第 2 步，共 4 步', '第 3 步，共 4 步', '第 4 步，共 4 步']) {
+    await panel.getByRole('button', { name: '下一步', exact: true }).click();
+    await panel.getByText(label, { exact: true }).waitFor();
+  }
+  await shot('connector-guide-rollback-zh.png');
+  await panel.getByRole('button', { name: '开始添加连接器', exact: true }).click();
+  await panel.getByRole('heading', { name: '添加 API 连接器' }).waitFor();
+  await panel.getByLabel('名称', { exact: true }).fill('中文示例连接器');
+  await panel.getByLabel('描述（可选）').fill('中文界面展示');
+  await panel.getByLabel('认证方式').selectOption('bearer');
+  await panel.getByLabel('凭据').fill('zh-demo-token');
+  await panel.locator('input[type=file]').setInputFiles(connectorSpecPath);
+  await page.waitForFunction(
+    (url) =>
+      [...document.querySelectorAll('.settings-page input')].some(
+        (element) => element.value === url,
+      ),
+    fakeConnectorBase,
+  );
+  await shot('connector-form-zh.png');
+
+  await panel.getByRole('button', { name: 'AI 生成', exact: true }).click();
+  dialog = page.getByRole('dialog');
+  await dialog.getByRole('heading', { name: '用 AI 生成 API 文档' }).waitFor();
+  await dialog
+    .locator('.api-generator__model')
+    .getByText('ui-smoke-model', { exact: true })
+    .waitFor();
+  await dialog.locator('[data-testid=connector-ai-file-input]').setInputFiles([
+    {
+      name: '接口说明.md',
+      mimeType: 'text/markdown',
+      buffer: Buffer.from(
+        '# 用户接口说明\n\nAI_GENERATE_API_SPEC_SMOKE\n\nPATCH /users/{userId} 更新用户邮箱和嵌套资料。\n',
+      ),
+    },
+    {
+      name: 'users.ts',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('router.patch("/users/:userId", updateUser);\n'),
+    },
+  ]);
+  await dialog.getByText('接口说明.md', { exact: true }).waitFor();
+  await dialog
+    .getByLabel('粘贴内容（可选）')
+    .fill('PATCH /users/{userId} 支持 email 与 profile.preferences.newsletter。');
+  await dialog.getByLabel('补充说明（可选）').fill('为每个字段写明用途。');
+  await dialog.locator('.modal-body').evaluate((element) => element.scrollTo({ top: 0 }));
+  await page.waitForTimeout(150);
+  await shot('connector-ai-input-zh.png');
+  await dialog.getByRole('button', { name: '开始分析并转换', exact: true }).click();
+  await dialog.getByRole('heading', { name: '确认使用 AI 生成的 API 文档？' }).waitFor();
+  await dialog.locator('.api-doc-fields').waitFor();
+  await shot('connector-ai-review-zh.png');
+  await dialog.getByRole('button', { name: '不使用', exact: true }).click();
+  await dialog.waitFor({ state: 'hidden' });
+  await panel.getByRole('button', { name: '取消', exact: true }).click();
+  await panel.getByRole('heading', { name: 'API 连接器' }).waitFor();
+
+  await panel.locator('.connector-tab', { hasText: 'UI Connector Two' }).click();
+  await panel.locator('.connector-row').getByText('UI Connector Two', { exact: true }).waitFor();
+  await shot('connector-tabs-zh.png');
+  await panel.locator('.connector-tab', { hasText: 'UI Connector Lab' }).click();
+  await panel.locator('.connector-row').getByText('UI Connector Lab', { exact: true }).waitFor();
+
+  await panel.locator('.connector-row .connector-doc__table').click();
+  dialog = page.getByRole('dialog', { name: 'API 文档表格' });
+  await dialog.waitFor();
+  await dialog.locator('.api-doc-table').waitFor();
+  await dialog
+    .getByRole('button', { name: '展开 POST /items/{id}/update 的入参', exact: true })
+    .click();
+  await dialog.getByText('Item title shown in listings.', { exact: true }).waitFor();
+  await shot('api-doc-table-zh.png');
+  await dialog.getByRole('button', { name: '关闭', exact: true }).click();
+  await dialog.waitFor({ state: 'hidden' });
+  await backToChatZh();
+
+  await page.getByRole('button', { name: '新对话', exact: true }).click();
+  await page.locator('.chat-welcome').waitFor();
+  await page.locator('.chat-composer__textarea').fill('请用 echo 工具检查连接，并返回结果。');
+  await page.getByRole('button', { name: '发送消息' }).click();
+  dialog = page.getByRole('dialog');
+  await dialog.getByRole('heading', { name: '允许执行这个工具吗？' }).waitFor();
+  await shot('chat-approval-zh.png');
+  await dialog.getByRole('button', { name: '批准并运行', exact: true }).click();
+  await dialog.waitFor({ state: 'hidden' });
+  await page.getByText(/Echo 工具回复：/).waitFor({ timeout: 20_000 });
+  await shot('chat-zh.png');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(450);
+  await shot('chat-mobile-zh.png');
+  await page.locator('.chat-topbar .chat-menu-btn').click();
+  await page.locator('.chat-sidebar.open').waitFor();
+  await page.locator('.chat-sidebar__footer').getByRole('button', { name: '知识库' }).click();
+  panel = await expectSettingsPage('知识库');
+  await panel.getByRole('heading', { name: '知识库' }).waitFor();
+  await shot('settings-mobile-zh.png');
+  await panel.getByRole('button', { name: '返回对话', exact: true }).click();
+  await panel.waitFor({ state: 'hidden' });
+  await page.setViewportSize({ width: 1360, height: 860 });
+
+  await page.getByRole('button', { name: '新对话', exact: true }).click();
+  await page.locator('.chat-welcome').waitFor();
+  await page
+    .locator('.chat-composer__textarea')
+    .fill('连接器写入测试：把条目 1 的标题改为“中文界面演示”。');
+  await page.getByRole('button', { name: '发送消息' }).click();
+  dialog = page.getByRole('dialog');
+  await dialog.getByRole('heading', { name: '允许执行这个工具吗？' }).waitFor();
+  await dialog.getByText('变更预览', { exact: true }).waitFor();
+  await dialog.getByText('Original title', { exact: true }).waitFor();
+  await dialog.getByText('中文界面演示', { exact: true }).waitFor();
+  await shot('chat-connector-approval-zh.png');
+  await dialog.getByRole('button', { name: '批准并运行', exact: true }).click();
+  await dialog.waitFor({ state: 'hidden' });
+  await page.getByText('连接器更新已完成。', { exact: true }).waitFor({ timeout: 20_000 });
+  assert(
+    fakeConnector.state.item.title === '中文界面演示',
+    'the approved Chinese connector write must update the upstream item',
+  );
+
+  panel = await openZhSettingsPage('API 连接器');
+  await panel.getByRole('heading', { name: 'API 连接器' }).waitFor();
+  await panel.locator('.connector-tab', { hasText: 'UI Connector Lab' }).click();
+  const zhChange = panel.locator('.connector-change').filter({ hasText: '中文界面演示' }).first();
+  await zhChange.waitFor();
+  await zhChange.getByText('回读验证通过', { exact: true }).waitFor();
+  await zhChange.scrollIntoViewIfNeeded();
+  await shot('connector-change-zh.png');
+  await zhChange.getByRole('button', { name: '回档', exact: true }).click();
+  const zhRollbackDialog = page.getByRole('dialog', { name: '要回档这次修改吗？' });
+  await zhRollbackDialog.getByText('Original title', { exact: true }).waitFor();
+  await zhRollbackDialog.getByRole('button', { name: '确认回档', exact: true }).click();
+  await page.getByText('回档已完成并通过回读验证。', { exact: true }).waitFor();
+  await zhChange.getByText('已回档', { exact: true }).waitFor();
+  await zhChange.scrollIntoViewIfNeeded();
+  await shot('connector-rolled-back-zh.png');
+  assert(
+    fakeConnector.state.item.title === 'Original title',
+    'the Chinese UI rollback must restore the upstream item',
+  );
+  await backToChatZh();
+
+  panel = await openAppearanceZh();
+  await panel.locator('.appearance-choice', { hasText: '亮色' }).click();
+  await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
+  await shot('appearance-settings-light-zh.png');
+  await closeAppearance(panel);
+  await shot('chat-light-messages-zh.png');
+
+  await startZhChat();
+  await shot('chat-light-zh.png');
+  panel = await openAppearanceZh();
+  await panel.locator('.appearance-size-chip', { hasText: '24' }).click();
+  await page.waitForFunction(() => getComputedStyle(document.documentElement).fontSize === '24px');
+  await closeAppearance(panel);
+  await shot('chat-light-24-zh.png');
+
+  panel = await openAppearanceZh();
+  await panel.locator('.appearance-choice', { hasText: '暗色' }).click();
+  await panel.locator('.appearance-size-chip', { hasText: '14' }).click();
+  await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+  await page.waitForFunction(() => getComputedStyle(document.documentElement).fontSize === '14px');
+  await closeAppearance(panel);
 
   assert(pageErrors.length === 0, `browser reported errors: ${pageErrors.join(' | ')}`);
   console.log(

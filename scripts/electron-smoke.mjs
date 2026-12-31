@@ -98,6 +98,20 @@ try {
   await page.waitForTimeout(250);
   await page.screenshot({ path: path.join(assetsDir, 'desktop-chat.png') });
 
+  // Capture the matching Chinese-language Electron shell for README.zh-CN.md.
+  await page.locator('.chat-sidebar__settings-btn').click();
+  await page.getByRole('heading', { name: 'Display & general' }).waitFor();
+  await page.locator('.appearance-choice', { hasText: '简体中文' }).click();
+  await page.getByRole('heading', { name: '显示与通用设置' }).waitFor();
+  assert(
+    (await page.locator('html').getAttribute('lang')) === 'zh-CN',
+    'the Electron shell must support switching to Chinese',
+  );
+  await page.getByRole('button', { name: '返回对话', exact: true }).click();
+  await page.locator('.chat-welcome').waitFor();
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: path.join(assetsDir, 'desktop-chat-zh.png') });
+
   assert(pageErrors.length === 0, `renderer reported errors: ${pageErrors.join(' | ')}`);
   console.log(
     `Electron smoke passed (Electron ${bridge.versions.electron}): embedded service, preload bridge, direct local workspace, chat shell.`,
