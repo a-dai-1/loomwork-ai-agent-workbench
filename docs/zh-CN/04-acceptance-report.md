@@ -755,3 +755,38 @@ Electron 冒烟截图：
 | `LoomWork-0.1.0-win-x64.zip` | 161,070,211 字节（153.6 MiB） | `55A226E2E9CD156673B175E4BC51B0470F6460A1CB323234BFD094B09245F1F1` |
 
 - 对最终安装包内容（`release/win-unpacked` 的隔离 ASCII 副本，独立 `--user-data-dir` 与数据目录）再次运行打包应用冒烟通过：`isPackaged=true`、无登录页直接进入本地工作区、认证接口返回 404、跨 Electron 配置目录共享本地数据、最近使用的旧档案自动迁移；测试结束后已清理隔离目录。该冒烟验证打包运行时；新增 AI 生成与表格交互由上述 `npm run test:ui` 在构建后的同一前端产物上覆盖。
+
+## 23. AI 文档解析兼容与 Swagger 2.0 支持（修复，Unreleased）
+
+> 日期：2026-12-31
+>
+> 修改：`src/server/connectors/generator.ts`（多候选解析、jsonc/注释/尾随逗号容错、长度截断续写、格式修正重试、Swagger 2.0 提示词与更准确的错误说明）、`src/client/locales/zh-CN.ts`、`src/client/locales/en-US.ts`（说明同时支持 OpenAPI 3.x 与 Swagger 2.0）、`tests/integration/connectors.test.ts`；同步更新 README、README.zh-CN、CHANGELOG、SECURITY、英文 OVERVIEW、产品规范、工程规范与本节；刷新截图 `connector-ai-review.png`。本次没有改动数据格式、连接器存储或界面交互流程。
+
+### 23.1 问题与根因
+
+- 用户报告的完整错误为：`AI 生成的文档无法通过 OpenAPI 校验。请调整源内容后重试。 The model reply did not contain a readable JSON API document.` 前缀来自 `CONNECTOR_AI_INVALID` 的本地化文案，英文详情来自 `parseDocument` 在全部候选都无法解析为对象时抛出的错误。
+- 旧实现只做三步：用正则取第一个 `json`/`yaml` 代码围栏内容；严格 `JSON.parse`，失败后截取首个 `{` 到末个 `}` 再解析；最后用 `JSON_SCHEMA` 解析 YAML。它没有处理代码围栏的 `jsonc` 等其他语言标记、JSON 前后的说明文字中带花括号、字符串外的注释或尾随逗号，也完全忽略模型回复的 `finishReason`。当模型因输出 token 上限被截断（`finish_reason=length`）时，旧实现不会续写，残缺 JSON 直接落入这条通用错误；当非截断回复格式不符合严格 JSON 时也只报同一错误。
+- 源内容和模型原始回复按隐私设计不会持久化，因此无法回看该次具体输出；但错误只会从这一解析分支产生。本次针对所有常见成因进行了处理，并保留最终错误码不变。若模型确实拒绝或无法提供 API 文档，仍会给出可解释错误而不是生成虚假连接器。
+
+### 23.2 修复内容
+
+- **宽容提取**：识别任意语言标记（包括 `jsonc`）的 Markdown 代码围栏；同时把完整回复、每个围栏内容、按花括号配对提取的 JSON 对象（跳过字符串内部的花括号）、从首个 `openapi:`/`swagger:` 行开始的 YAML、以及去除字符串外注释后的候选纳入解析。优先返回含 `openapi` 或 `swagger` 字符串的对象；其余对象仅作为明确错误消息（`{"error":"..."}`）的回退。JSON 中的 `//`、`/* */` 注释与对象/数组末尾的逗号会在不修改字符串内容的前提下被清理；双编码的 JSON 字符串也可再解析一层。
+- **截断续写**：当模型回复的 `finish_reason=length` 时，把本次助手内容与“从截断处继续、只输出剩余字符、不要重复或添加新代码围栏”的用户指令追加到同一消息序列，最多续写 3 次（最多 4 次模型请求），拼接后的文本再解析。若续写后已经是完整文档则提前停止。若 3 次续写后仍无法解析，返回明确说明“被输出长度限制截断”的错误，而不是通用的不可读错误。
+- **格式修正重试**：对于非截断回复，若没有找到可用的 `openapi`/`swagger` 文档（且不是模型明确返回的 `{"error":"..."}`），则保留同一系统提示与原始来源提示，追加一条要求“从来源重新生成完整、合法的 OpenAPI 3.x 或 Swagger 2.0 原始 JSON”的修正指令，重试 1 次。模型明确返回的 `error` 不会触发重试，而是直接展示其简短说明。
+- **允许 Swagger 2.0**：系统提示与用户提示现在同时接受 OpenAPI 3.0.3（优先）和 Swagger 2.0，并明确要求不得混用两个版本的字段；分别为 OpenAPI 3 的 `openapi`/`servers`/`requestBody` 与 Swagger 2.0 的 `swagger`/`host`/`basePath`/`schemes`/body 参数给出写法。现有导入器原本就支持 Swagger 2.0，因此生成结果会按其实际类型返回 `swagger-json`（或 `swagger-yaml` 回退）并在预览、表格与表单中照常使用；`host`+`basePath`+`schemes` 会生成基础地址建议。界面说明与校验提示同步改为“OpenAPI / Swagger”。
+- **边界保持不变**：仍不使用工具定义；源内容仍以随机 nonce 标记并声明为不可信数据；模型输出仍必须经过现有导入器；仍然只有用户确认后才填入表单且连接器需手动保存；源文件/草稿不持久化；总超时仍为 300 秒，续写和修正请求共用同一个可取消信号；原始回复总字符上限为文档上限的 4 倍，避免异常循环。未放宽连接器导入限制。
+
+### 23.3 验证结果
+
+- `npm run check` 通过（退出码 0）：typecheck、lint、format:check、Vitest、Web/服务端构建、Electron 构建与 `verify:dist`。默认测试为 **18 个测试文件、86 项测试：85 项通过，1 项真实 myBlog 联调用例默认跳过**（取代第 22 节记录的 83 项）。
+- `tests/integration/connectors.test.ts` 由 15 项增至 18 项，新增并通过：① Swagger 2.0 输出，带 `jsonc` 代码围栏、说明文字、注释与尾随逗号，返回 `swagger-json`、`Legacy Tasks API` v1.4.0、`https://tasks.example.test/v2`，body 字段进入入参表格；② `finish_reason=length` 的回复自动续写，检查第二次请求的消息序列为 `system/user/assistant/user`、助手部分内容与截断前一致且续写指令存在；③ 首次回复不可解析时的一次格式修正重试成功，且第二次请求仍不带工具。既有无效回复用例现在显式断言失败前共进行 2 次请求，空回复用例断言不触发重试。
+- `npm run test:ui` 通过：原有 AI 生成、确认前不填入、确认后填入、嵌套表格、取消丢弃与已保存连接器表格流程保持通过；[connector-ai-review.png](../assets/connector-ai-review.png) 已更新为“OpenAPI / Swagger validation”文案。仅时间戳等运行差异变化且与本修复无关的截图已还原。
+- `npm run test:electron` 通过（Electron 45.8.3）：内嵌服务、preload 桥、直接进入本地工作区与聊天壳正常。
+- 重新执行 `npm run dist:win` 成功（退出码 0），生成更新后的 NSIS 安装包、zip 与 blockmap。桌面副本 `C:\Users\qqq\Desktop\LoomWork-Install\` 已更新，两个文件均带 Medium 完整性标签；以下校验值取代第 22 节的旧构建值：
+
+| 最终产物 | 大小 | SHA-256 |
+| --- | --- | --- |
+| `LoomWork-0.1.0-win-x64-setup.exe` | 126,793,477 字节（120.9 MiB） | `1A3519380AA967FF8F077F9895615EB4C6530FD9CB774476BAC7DC9093E7F9AB` |
+| `LoomWork-0.1.0-win-x64.zip` | 161,074,445 字节（153.6 MiB） | `9D72BD5EC199CBFD43B46A812C0E2ED4F8F1108DA1D9E7A953B47F5F51FE9310` |
+
+- 对最终安装包内容（`release/win-unpacked` 的隔离 ASCII 副本，独立 `--user-data-dir` 与数据目录）再次运行打包应用冒烟通过：`isPackaged=true`、无登录页直接进入本地工作区、认证接口返回 404、跨 Electron 配置目录共享本地数据、最近使用的旧档案自动迁移；测试结束后已清理隔离目录。模型解析修复的服务端代码已包含在 `app.asar` 内，构建与 `verify:dist` 一同通过；模型交互分支由使用假上游的集成测试和浏览器冒烟覆盖。

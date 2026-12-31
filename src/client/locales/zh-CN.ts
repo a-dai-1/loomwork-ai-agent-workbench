@@ -428,7 +428,7 @@ export const zhCN = {
     },
     aiTitle: '用 AI 生成 API 文档',
     aiDescription:
-      '上传接口说明、cURL 示例、仓库源码，或其他文本类技术文档；LoomWork 会让当前配置的模型分析这些内容，并转换成标准的 OpenAPI 3.0.3 文档。也可以直接粘贴内容。',
+      '上传接口说明、cURL 示例、仓库源码，或其他文本类技术文档；LoomWork 会让当前配置的模型分析这些内容，并转换成标准的 OpenAPI 3.x 或 Swagger 2.0 文档。也可以直接粘贴内容。',
     aiPrivacy:
       '源内容会发送给当前配置的模型服务进行分析，不会保存到本地工作区。分析完成后会先在这里显示预览，只有你确认使用后，生成的文档才会填入表单；连接器仍需手动保存。',
     aiCurrentModel: '当前模型',
@@ -462,7 +462,7 @@ export const zhCN = {
     aiInstructionsHint: '用来补充转换偏好；不能覆盖文档中的接口事实。请勿在此填写凭据。',
     aiGenerateAction: '开始分析并转换',
     aiGenerating: '正在分析…',
-    aiGeneratingTitle: '正在分析源内容并转换为 OpenAPI 文档',
+    aiGeneratingTitle: '正在分析源内容并转换为 OpenAPI / Swagger 文档',
     aiGeneratingBody: '当前模型：{{model}}。这可能需要一段时间，请保持窗口打开。',
     aiGeneratingNote: '源内容只会发送给当前模型；分析结果不会自动保存为连接器。可以随时停止。',
     aiStop: '停止',
@@ -470,7 +470,7 @@ export const zhCN = {
     aiReviewNote:
       '当前连接器不会自动保存。只有点击“使用此文档”后，生成的文档才会填入表单；你仍可以继续编辑，或取消并放弃本次结果。',
     aiReviewBody:
-      '模型已根据源内容生成并通过 OpenAPI 校验的文档如下。请先核对接口、读写类型和嵌套字段说明，再决定是否使用。',
+      '模型已根据源内容生成并通过 OpenAPI / Swagger 校验的文档如下。请先核对接口、读写类型和嵌套字段说明，再决定是否使用。',
     aiGeneratedBy: '生成模型',
     aiDocumentInfo: '文档',
     aiOperationCountLabel: '接口数量',
