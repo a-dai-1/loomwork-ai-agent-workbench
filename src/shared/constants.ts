@@ -41,6 +41,11 @@ export const LIMITS = {
   connectorResponseChars: 200_000,
   connectorRollbackWindowMs: 24 * 60 * 60 * 1000,
   connectorChanges: 200,
+  connectorSourceFiles: 40,
+  connectorSourceFileChars: 80_000,
+  connectorSourceChars: 160_000,
+  connectorSourceInstructionsChars: 2_000,
+  connectorAiTimeoutMs: 300_000,
 } as const;
 
 export const BUILTIN_MCP_ID = 'builtin:loomwork';

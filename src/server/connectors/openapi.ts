@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto';
 import yaml from 'js-yaml';
 import type {
+  ConnectorApiOperation,
   ConnectorHttpMethod,
   ConnectorParameter,
   ConnectorParameterLocation,
+  ConnectorSpecPreview,
 } from '../../shared/connectors';
 import { LIMITS, SAFE_HEADER_NAME_PATTERN } from '../../shared/constants';
 import { AppError } from '../errors';
@@ -790,4 +792,27 @@ export function importOpenApiDocument(text: string): ImportedConnectorDocument {
 
 export function importedAt(): string {
   return nowIso();
+}
+
+/** Strip importer-only details so the client can render a read-only API preview. */
+export function toConnectorSpecPreview(document: ImportedConnectorDocument): ConnectorSpecPreview {
+  const operations: ConnectorApiOperation[] = document.operations.map((operation) => ({
+    title: operation.title,
+    description: operation.description,
+    method: operation.method,
+    path: operation.path,
+    readOnly: operation.readOnly,
+    inputSchema: operation.inputSchema,
+    parameters: operation.parameters,
+    tags: operation.tags,
+    requestContentType: operation.requestContentType,
+  }));
+  return {
+    title: document.title,
+    version: document.version,
+    format: document.format,
+    baseUrlSuggestion: document.baseUrlSuggestion,
+    warnings: document.warnings,
+    operations,
+  };
 }

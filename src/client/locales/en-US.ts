@@ -402,6 +402,111 @@ export const enUS: TranslationResources = {
     fileLoaded: 'Loaded {{name}}',
     fileTooLarge: 'The API document is larger than {{max}} characters.',
     specRequired: 'Paste or load an OpenAPI or Swagger document.',
+    viewTable: 'Table view',
+    aiGenerate: 'Generate with AI',
+    tableTitle: 'API document table',
+    table: {
+      method: 'Method',
+      path: 'Path',
+      purpose: 'Purpose',
+      access: 'Access',
+      inputs: 'Inputs',
+      read: 'Read',
+      write: 'Write',
+      inputCount: '{{count}}',
+      noOperations: 'This document has no operations to display.',
+      expand: 'Expand inputs for {{method}} {{path}}',
+      collapse: 'Collapse inputs for {{method}} {{path}}',
+      showFields: 'View inputs',
+      hideFields: 'Hide inputs',
+      field: 'Field',
+      location: 'In',
+      type: 'Type',
+      required: 'Required',
+      description: 'Description',
+      yes: 'Yes',
+      no: 'No',
+      noDescription: '—',
+      noInputs: 'This operation has no inputs.',
+      onlyInputs:
+        'The table lists each operation’s request parameters and body fields, including nesting. Response schemas are not included.',
+      typeAny: 'any',
+      enumLabel: 'Values',
+      fieldsTruncated: 'This operation has many inputs; showing the first {{count}} fields.',
+      depthTruncated: 'Nesting is too deep; deeper fields were omitted.',
+      operationSummary: '{{count}} operation(s)',
+      locations: {
+        path: 'Path',
+        query: 'Query',
+        header: 'Header',
+        body: 'Body',
+      },
+    },
+    aiTitle: 'Generate an API document with AI',
+    aiDescription:
+      'Upload API notes, cURL examples, repository source code, or other technical documents in text form. LoomWork uses the currently configured model to analyze them and convert them into a standard OpenAPI 3.0.3 document. You can also paste content directly.',
+    aiPrivacy:
+      'Source content is sent to the configured model service for analysis and is not saved to the local workspace. The result is previewed here first; only after you confirm is the generated document placed into the form. You still save the connector manually.',
+    aiCurrentModel: 'Current model',
+    aiModelLoading: 'Loading model configuration…',
+    aiModelUnavailable:
+      'Could not load the model configuration. Check the local service and try again.',
+    aiNoModel:
+      'No model is configured yet. Add a model provider and select a model in Model settings first.',
+    aiSourcesTitle: 'Sources',
+    aiSourcesHint:
+      'Text-based files are supported: API notes, cURL, source code, Markdown, JSON/YAML, HTML/XML, CSV, and more. Binary documents such as PDF, Word, and images are not supported.',
+    aiAddFiles: 'Choose files',
+    aiAddFolder: 'Choose folder',
+    aiDropHint:
+      'Select multiple files at once, or choose a whole repository folder. Folders such as node_modules, .git, dist, build, out, coverage, vendor, and target are skipped.',
+    aiLimits:
+      'Up to {{files}} sources; each source at most {{perFile}} characters and {{total}} characters in total.',
+    aiFilesCount: '{{count}} source(s) added',
+    aiCharacters: '{{count}} / {{max}} characters',
+    aiCharsShort: '{{count}} characters',
+    aiNoFiles: 'No files added yet. You can also paste content below.',
+    aiRemoveSource: 'Remove {{name}}',
+    aiSkippedFiles:
+      'Ignored {{count}} file(s): unsupported type, empty, duplicate, or over the count or size limits.',
+    aiSourceTooLarge:
+      'Sources exceed the limits: up to {{files}} sources, {{perFile}} characters each, and {{total}} characters in total. Remove some content before generating.',
+    aiPastedSourceName: 'Pasted content',
+    aiPasteLabel: 'Paste content (optional)',
+    aiPastePlaceholder:
+      'Paste API notes, cURL requests, field lists, example responses, or source snippets…',
+    aiPasteHint:
+      'Pasted content is analyzed as a separate source and is not saved to the local workspace.',
+    aiInstructionsLabel: 'Additional instructions (optional)',
+    aiInstructionsPlaceholder:
+      'For example: focus on user management operations; describe user IDs as numeric.',
+    aiInstructionsHint:
+      'These guide conversion preferences; they cannot override the API facts in the sources. Do not put credentials here.',
+    aiGenerateAction: 'Analyze and convert',
+    aiGenerating: 'Analyzing…',
+    aiGeneratingTitle: 'Analyzing sources and converting to an OpenAPI document',
+    aiGeneratingBody: 'Current model: {{model}}. This may take a while; keep the window open.',
+    aiGeneratingNote:
+      'Sources are only sent to the current model; the result is not saved as a connector automatically. You can stop at any time.',
+    aiStop: 'Stop',
+    aiReviewTitle: 'Use this AI-generated API document?',
+    aiReviewNote:
+      'The connector is not saved yet. Clicking “Use this document” places the generated document into the form; you can keep editing it, or cancel and discard this result.',
+    aiReviewBody:
+      'The model generated the document below from your sources, and it passed OpenAPI validation. Check the operations, read/write types, and nested field descriptions before deciding.',
+    aiGeneratedBy: 'Generated by',
+    aiDocumentInfo: 'Document',
+    aiOperationCountLabel: 'Operations',
+    aiOperationCount: '{{count}} operation(s)',
+    aiReadWrite: '{{read}} read-only · {{write}} write',
+    aiBaseUrlSuggestion: 'Suggested base URL',
+    aiReviewTable: 'Operations and nested inputs',
+    aiReviewRaw: 'Show raw OpenAPI JSON',
+    aiUse: 'Use this document',
+    aiDiscard: 'Discard',
+    aiBackToInput: 'Back to edit sources',
+    aiApplied:
+      'The AI-generated document was placed into the form. Review the name, base URL, and authentication, then save the connector.',
     enabledOnCreate: 'Enable this connector after saving',
     addSubmit: 'Add connector',
     saveSubmit: 'Save connector',
@@ -636,6 +741,11 @@ export const enUS: TranslationResources = {
     CONNECTOR_NAME_TAKEN: 'A connector with this name already exists.',
     CONNECTOR_SPEC_INVALID:
       'The API document could not be imported. Check that it is valid OpenAPI 3.x or Swagger 2.0.',
+    CONNECTOR_AI_INVALID:
+      'The AI-generated document did not pass OpenAPI validation. Adjust the source content and try again.',
+    CONNECTOR_AI_EMPTY: 'The model returned an empty response. Please try again.',
+    CONNECTOR_SOURCE_TOO_LARGE:
+      'The source content is too large. Reduce the number or size of the sources and try again.',
     CONNECTOR_CAPABILITY_NOT_FOUND: 'That connector capability was not found.',
     CONNECTOR_DISABLED: 'Enable this connector first.',
     CONNECTOR_CAPABILITY_DISABLED: 'Enable this capability first.',

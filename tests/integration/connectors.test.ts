@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type {
   ConnectorChangeView,
+  ConnectorGeneratedSpec,
   ConnectorPreviewField,
+  ConnectorSpecPreview,
   ConnectorTestResult,
   ConnectorView,
 } from '../../src/shared/connectors';
@@ -902,5 +904,265 @@ describe('Connector gateway through the Agent tool surface', () => {
       expect(rejected.status).toBe(400);
       expect(rejected.data.error.code).toBe('CONNECTOR_BASE_URL_INVALID');
     }
+  });
+});
+
+function generatedUsersSpec(baseUrl: string): Record<string, unknown> {
+  return {
+    openapi: '3.0.3',
+    info: { title: 'AI Users API', version: '2.1.0' },
+    servers: [{ url: baseUrl }],
+    paths: {
+      '/users/{userId}': {
+        patch: {
+          operationId: 'updateUser',
+          summary: 'Update a user',
+          description: 'Update profile fields for one user.',
+          parameters: [
+            {
+              name: 'userId',
+              in: 'path',
+              required: true,
+              description: 'User identifier',
+              schema: { type: 'string' },
+            },
+          ],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['email'],
+                  properties: {
+                    email: {
+                      type: 'string',
+                      format: 'email',
+                      description: 'Primary contact email.',
+                    },
+                    profile: {
+                      type: 'object',
+                      description: 'Public profile information.',
+                      required: ['displayName'],
+                      properties: {
+                        displayName: {
+                          type: 'string',
+                          description: 'Name shown to other users.',
+                        },
+                        preferences: {
+                          type: 'object',
+                          description: 'Per-user preferences.',
+                          properties: {
+                            newsletter: {
+                              type: 'boolean',
+                              description: 'Whether to send the newsletter.',
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          responses: { '200': { description: 'Updated' } },
+        },
+      },
+    },
+  };
+}
+
+describe('AI API document inspection and generation', () => {
+  it('returns a table preview with nested request fields for a pasted document', async () => {
+    const setup = await setupConnector();
+    const response = await setup.client.post<{ preview: ConnectorSpecPreview }>(
+      '/api/connectors/inspect',
+      { specText: JSON.stringify(generatedUsersSpec(setup.upstream.baseUrl)) },
+    );
+    expect(response.status).toBe(200);
+    const preview = response.data.preview;
+    expect(preview).toMatchObject({
+      title: 'AI Users API',
+      version: '2.1.0',
+      format: 'openapi-json',
+      baseUrlSuggestion: setup.upstream.baseUrl,
+      warnings: [],
+    });
+    expect(preview.operations).toHaveLength(1);
+    const operation = preview.operations[0];
+    expect(operation).toMatchObject({
+      title: 'Update a user',
+      description: 'Update profile fields for one user.',
+      method: 'PATCH',
+      path: '/users/{userId}',
+      readOnly: false,
+      requestContentType: 'application/json',
+    });
+    expect(operation.parameters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'userId', location: 'path', required: true }),
+        expect.objectContaining({ name: 'email', location: 'body', required: true }),
+        expect.objectContaining({ name: 'profile', location: 'body', required: false }),
+      ]),
+    );
+    const properties = operation.inputSchema.properties as Record<string, Record<string, unknown>>;
+    expect(properties.profile).toMatchObject({
+      type: 'object',
+      description: 'Public profile information.',
+      required: ['displayName'],
+    });
+    const profileProperties = properties.profile.properties as Record<
+      string,
+      Record<string, unknown>
+    >;
+    expect(profileProperties.preferences).toMatchObject({
+      description: 'Per-user preferences.',
+    });
+    expect(JSON.stringify(preview)).not.toContain('verifyKey');
+
+    const invalid = await setup.client.post<{ error: { code: string; message: string } }>(
+      '/api/connectors/inspect',
+      { specText: '{"openapi":"3.0.3","paths":{}}' },
+    );
+    expect(invalid.status).toBe(400);
+    expect(invalid.data.error.code).toBe('CONNECTOR_SPEC_INVALID');
+  });
+
+  it('converts uploaded sources with the active model and does not save a connector', async () => {
+    const setup = await setupConnector();
+    const before = await setup.client.get<{ connectors: ConnectorView[] }>('/api/connectors');
+    const reply = JSON.stringify(generatedUsersSpec('https://users.example.test'));
+    setup.fake.enqueue(
+      textSseReply([
+        '```json\n',
+        reply.slice(0, 240),
+        reply.slice(240),
+        '\n```',
+        '\n\nLet me know if you need changes.',
+      ]),
+    );
+
+    const response = await setup.client.post<{ draft: ConnectorGeneratedSpec }>(
+      '/api/connectors/generate',
+      {
+        sources: [
+          {
+            name: 'src/routes/users.ts',
+            content: '// AI_GENERATE_API_SPEC_SMOKE\nrouter.patch("/users/:userId", updateUser)',
+          },
+          {
+            name: 'docs/users.md',
+            content: '# Users API\nPATCH /users/{userId} updates email and profile.',
+          },
+        ],
+        instructions: 'Describe the email field as the primary contact email.',
+      },
+    );
+    expect(response.status).toBe(200);
+    const draft = response.data.draft;
+    expect(draft).toMatchObject({
+      title: 'AI Users API',
+      version: '2.1.0',
+      format: 'openapi-json',
+      baseUrlSuggestion: 'https://users.example.test',
+      providerName: 'Connector Model',
+      model: 'connector-model',
+    });
+    expect(draft.specText).toContain('"openapi": "3.0.3"');
+    expect(draft.specText).toContain('"displayName"');
+    expect(draft.specText).not.toContain('```');
+    const operation = draft.operations[0];
+    expect(operation).toMatchObject({
+      method: 'PATCH',
+      path: '/users/{userId}',
+      readOnly: false,
+      requestContentType: 'application/json',
+      description: 'Update profile fields for one user.',
+    });
+    expect(operation.inputSchema.required).toEqual(expect.arrayContaining(['email', 'userId']));
+    const fields = operation.inputSchema.properties as Record<string, Record<string, unknown>>;
+    expect(fields.email).toMatchObject({
+      type: 'string',
+      format: 'email',
+      description: 'Primary contact email.',
+    });
+    expect(fields.profile.description).toBe('Public profile information.');
+    expect(operation.parameters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'email', location: 'body', required: true }),
+        expect.objectContaining({ name: 'profile', location: 'body', required: false }),
+        expect.objectContaining({ name: 'userId', location: 'path', required: true }),
+      ]),
+    );
+
+    expect(setup.fake.requests).toHaveLength(1);
+    const request = setup.fake.requests[0];
+    expect(request.authorization).toBe('Bearer sk-connector-test-key');
+    expect(request.body.model).toBe('connector-model');
+    expect(request.body.tools).toBeUndefined();
+    const messages = request.body.messages as Array<{ role: string; content: string }>;
+    expect(messages[0].role).toBe('system');
+    expect(messages[0].content).toMatch(/untrusted data/i);
+    expect(messages[0].content).toMatch(/OpenAPI 3\.0\.3/);
+    expect(messages[1].role).toBe('user');
+    expect(messages[1].content).toContain('AI_GENERATE_API_SPEC_SMOKE');
+    expect(messages[1].content).toContain('docs/users.md');
+    expect(messages[1].content).toContain('primary contact email');
+    expect(messages[1].content).toMatch(/<<<LOOMWORK_SOURCE_[0-9a-f]+/);
+
+    const after = await setup.client.get<{ connectors: ConnectorView[] }>('/api/connectors');
+    expect(after.data.connectors).toHaveLength(before.data.connectors.length);
+    expect(after.data.connectors.some((item) => item.name === 'AI Users API')).toBe(false);
+  });
+
+  it('reports invalid and empty model replies as CONNECTOR_AI_INVALID and CONNECTOR_AI_EMPTY', async () => {
+    const setup = await setupConnector();
+    setup.fake.enqueue(textSseReply(['This reply is not an API document.']));
+    const invalid = await setup.client.post<{ error: { code: string; message: string } }>(
+      '/api/connectors/generate',
+      { sources: [{ name: 'notes.txt', content: 'GET /ping returns pong.' }] },
+    );
+    expect(invalid.status).toBe(422);
+    expect(invalid.data.error.code).toBe('CONNECTOR_AI_INVALID');
+    expect(invalid.data.error.message).toMatch(/JSON API document/);
+
+    setup.fake.enqueue(textSseReply([]));
+    const empty = await setup.client.post<{ error: { code: string; message: string } }>(
+      '/api/connectors/generate',
+      { sources: [{ name: 'notes.txt', content: 'GET /ping returns pong.' }] },
+    );
+    expect(empty.status).toBe(502);
+    expect(empty.data.error.code).toBe('CONNECTOR_AI_EMPTY');
+
+    const list = await setup.client.get<{ connectors: ConnectorView[] }>('/api/connectors');
+    expect(list.data.connectors).toHaveLength(1);
+    expect(list.data.connectors[0].name).toBe('Items Lab');
+  });
+
+  it('requires a configured model and enforces the combined source size limit', async () => {
+    const harness = await createTestHarness();
+    cleanup.push(harness.close);
+    const bare = new TestClient(harness.baseUrl);
+    const noModel = await bare.post<{ error: { code: string } }>('/api/connectors/generate', {
+      sources: [{ name: 'api.md', content: 'GET /health' }],
+    });
+    expect(noModel.status).toBe(400);
+    expect(noModel.data.error.code).toBe('MODEL_NOT_CONFIGURED');
+
+    const setup = await setupConnector();
+    const tooLarge = await setup.client.post<{ error: { code: string } }>(
+      '/api/connectors/generate',
+      {
+        sources: [
+          { name: 'first.txt', content: 'a'.repeat(80_000) },
+          { name: 'second.txt', content: 'b'.repeat(80_000) },
+          { name: 'third.txt', content: 'c' },
+        ],
+      },
+    );
+    expect(tooLarge.status).toBe(400);
+    expect(tooLarge.data.error.code).toBe('CONNECTOR_SOURCE_TOO_LARGE');
+    expect(setup.fake.requests).toHaveLength(0);
   });
 });

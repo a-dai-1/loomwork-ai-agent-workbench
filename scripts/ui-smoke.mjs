@@ -91,7 +91,105 @@ function createFakeModelServer() {
           /Write operation/i.test(String(tool?.function?.description ?? ''))
         );
       });
-      if (connectorWriteTool && !hasToolResult && /connector write test/i.test(lastUserText)) {
+      const wantsAiSpec = messages.some(
+        (message) =>
+          message?.role === 'user' &&
+          String(message?.content ?? '').includes('AI_GENERATE_API_SPEC_SMOKE'),
+      );
+      if (wantsAiSpec) {
+        const apiSpec = {
+          openapi: '3.0.3',
+          info: { title: 'AI Users API', version: '2.1.0' },
+          servers: [{ url: 'https://users.example.test' }],
+          paths: {
+            '/users/{userId}': {
+              patch: {
+                operationId: 'updateUserProfile',
+                summary: 'Update a user profile',
+                description:
+                  'Update the email address and nested profile preferences for one user.',
+                parameters: [
+                  {
+                    name: 'userId',
+                    in: 'path',
+                    required: true,
+                    description: 'Numeric user identifier.',
+                    schema: { type: 'string' },
+                  },
+                ],
+                requestBody: {
+                  required: true,
+                  content: {
+                    'application/json': {
+                      schema: {
+                        type: 'object',
+                        required: ['email', 'profile'],
+                        properties: {
+                          email: {
+                            type: 'string',
+                            format: 'email',
+                            description: 'Primary contact email address.',
+                          },
+                          profile: {
+                            type: 'object',
+                            description: 'Profile information shown to other users.',
+                            required: ['displayName'],
+                            properties: {
+                              displayName: {
+                                type: 'string',
+                                description: 'Name shown to other users.',
+                              },
+                              preferences: {
+                                type: 'object',
+                                description: 'Nested communication preferences for this user.',
+                                properties: {
+                                  newsletter: {
+                                    type: 'boolean',
+                                    description: 'Whether to send the product newsletter.',
+                                  },
+                                  locale: {
+                                    type: 'string',
+                                    enum: ['en', 'zh-CN'],
+                                    description: 'Preferred interface language.',
+                                  },
+                                },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+                responses: { 200: { description: 'Updated user' } },
+              },
+            },
+            '/users': {
+              get: {
+                operationId: 'listUsers',
+                summary: 'List users',
+                description: 'List users with an optional role filter.',
+                parameters: [
+                  {
+                    name: 'role',
+                    in: 'query',
+                    required: false,
+                    description: 'Only return users with this role.',
+                    schema: { type: 'string', enum: ['admin', 'member'] },
+                  },
+                ],
+                responses: { 200: { description: 'Users' } },
+              },
+            },
+          },
+        };
+        writeDelta({ content: ['```json\n', JSON.stringify(apiSpec, null, 2), '\n```'].join('') });
+        writeDelta({}, 'stop');
+      } else if (
+        connectorWriteTool &&
+        !hasToolResult &&
+        /connector write test/i.test(lastUserText)
+      ) {
         writeDelta({ content: 'I will update the item through the connector. ' });
         writeDelta({
           tool_calls: [
@@ -213,6 +311,7 @@ function connectorSmokeSpec(baseUrl) {
               name: 'id',
               in: 'path',
               required: true,
+              description: 'Numeric item identifier.',
               schema: { type: 'integer', minimum: 1 },
             },
           ],
@@ -229,6 +328,7 @@ function connectorSmokeSpec(baseUrl) {
               name: 'id',
               in: 'path',
               required: true,
+              description: 'Numeric item identifier.',
               schema: { type: 'integer', minimum: 1 },
             },
           ],
@@ -239,7 +339,12 @@ function connectorSmokeSpec(baseUrl) {
                 schema: {
                   type: 'object',
                   properties: {
-                    title: { type: 'string', minLength: 1, maxLength: 120 },
+                    title: {
+                      type: 'string',
+                      minLength: 1,
+                      maxLength: 120,
+                      description: 'Item title shown in listings.',
+                    },
                     note: { type: 'string', maxLength: 200 },
                   },
                 },
@@ -712,6 +817,137 @@ try {
   await shot('connector-guide-rollback.png');
   await panel.getByRole('button', { name: 'Start adding a connector' }).click();
   await panel.getByRole('heading', { name: 'Add API connector' }).waitFor();
+
+  // 4a. AI document generation: uploaded sources are analyzed by the active model,
+  // reviewed before applying, then discarded so the file-import flow below starts clean.
+  await panel.getByRole('button', { name: 'Generate with AI', exact: true }).click();
+  let dialog = page.getByRole('dialog');
+  await dialog.getByRole('heading', { name: 'Generate an API document with AI' }).waitFor();
+  await dialog
+    .locator('.api-generator__model')
+    .getByText('ui-smoke-model', { exact: true })
+    .waitFor();
+  await dialog.locator('[data-testid=connector-ai-folder-input][webkitdirectory]').waitFor();
+  await dialog.locator('[data-testid=connector-ai-file-input]').setInputFiles([
+    {
+      name: 'src/routes/users.ts',
+      mimeType: 'text/plain',
+      buffer: Buffer.from(
+        '// AI_GENERATE_API_SPEC_SMOKE\nrouter.patch("/users/:userId", updateUser);\n',
+      ),
+    },
+    {
+      name: 'docs/users.md',
+      mimeType: 'text/markdown',
+      buffer: Buffer.from(
+        '# Users API\nPATCH /users/{userId} updates the email and nested profile.\n',
+      ),
+    },
+    {
+      name: 'logo.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00]),
+    },
+  ]);
+  await dialog.getByText('src/routes/users.ts', { exact: true }).waitFor();
+  await dialog.getByText('docs/users.md', { exact: true }).waitFor();
+  await dialog.getByText(/Ignored 1 file/).waitFor();
+  assert(
+    (await dialog.locator('.api-generator__files li').count()) === 2,
+    'the AI source list must contain the two text files and skip the image',
+  );
+  await dialog
+    .getByLabel('Paste content (optional)')
+    .fill(
+      'PATCH /users/{userId}: email is a string with email format; profile.preferences.newsletter is a boolean.',
+    );
+  await dialog
+    .getByLabel('Additional instructions (optional)')
+    .fill('Describe what each field is used for.');
+  await shot('connector-ai-input.png');
+  await dialog.getByRole('button', { name: 'Analyze and convert', exact: true }).click();
+  await dialog.getByRole('heading', { name: 'Use this AI-generated API document?' }).waitFor();
+  await dialog.getByText('1 read-only · 1 write', { exact: true }).waitFor();
+  await dialog.getByText('Update a user profile', { exact: true }).waitFor();
+  await dialog.getByText('Primary contact email address.', { exact: true }).waitFor();
+  await dialog
+    .getByText('Nested communication preferences for this user.', { exact: true })
+    .waitFor();
+  await dialog.getByText('Whether to send the product newsletter.', { exact: true }).waitFor();
+  await dialog.getByText('locale', { exact: true }).waitFor();
+  assert(
+    (await dialog.locator('.api-doc-fields tbody tr').count()) === 7,
+    'the review table must flatten path, body, and nested request fields',
+  );
+  const reviewTypes = await dialog.locator('.api-doc-fields__type').allTextContents();
+  assert(
+    JSON.stringify(reviewTypes) ===
+      JSON.stringify(['string', 'string', 'object', 'string', 'object', 'boolean', 'string']),
+    `the review table must show resolved field types: ${JSON.stringify(reviewTypes)}`,
+  );
+  const nestedName = dialog.locator('.api-doc-fields__name', { hasText: 'preferences' }).first();
+  const nestedIndent = await nestedName.evaluate((element) =>
+    parseFloat(getComputedStyle(element).paddingLeft),
+  );
+  assert(nestedIndent > 0, 'nested API fields must be visually indented');
+  assert(
+    (await panel.locator('textarea.connector-spec').inputValue()) === '',
+    'AI output must not be applied to the connector form before confirmation',
+  );
+  await shot('connector-ai-review.png');
+  await dialog.getByRole('button', { name: 'Show raw OpenAPI JSON', exact: true }).click();
+  await dialog.locator('.api-generator__raw').waitFor();
+  assert(
+    (await dialog.locator('.api-generator__raw').textContent()).includes('"openapi": "3.0.3"'),
+    'the raw OpenAPI preview must expose the generated JSON document',
+  );
+  await dialog.getByRole('button', { name: 'Back to edit sources', exact: true }).click();
+  await dialog.getByRole('heading', { name: 'Generate an API document with AI' }).waitFor();
+  await dialog.getByText('src/routes/users.ts', { exact: true }).waitFor();
+  await dialog.getByLabel('Paste content (optional)').waitFor();
+  await dialog.getByRole('button', { name: 'Analyze and convert', exact: true }).click();
+  await dialog.getByRole('heading', { name: 'Use this AI-generated API document?' }).waitFor();
+  await dialog.getByRole('button', { name: 'Use this document', exact: true }).click();
+  await dialog.waitFor({ state: 'hidden' });
+  assert(
+    (await panel.getByLabel('Name', { exact: true }).inputValue()) === 'AI Users API',
+    'using the AI document must fill an empty connector name from the API title',
+  );
+  assert(
+    (await panel.getByLabel('Base URL').inputValue()) === 'https://users.example.test',
+    'using the AI document must fill an empty base URL from the document servers',
+  );
+  assert(
+    (await panel.locator('textarea.connector-spec').inputValue()).includes('"openapi": "3.0.3"'),
+    'using the AI document must place the generated OpenAPI text into the form',
+  );
+
+  // The applied document can be inspected as a nested table before it is saved.
+  await panel.getByRole('button', { name: 'Table view', exact: true }).click();
+  dialog = page.getByRole('dialog', { name: 'API document table' });
+  await dialog.waitFor();
+  await dialog
+    .getByText('Nested communication preferences for this user.', { exact: true })
+    .waitFor();
+  assert(
+    (await dialog.locator('.api-doc-table__op').count()) === 2,
+    'the form table view must list every generated operation',
+  );
+  await dialog.getByRole('button', { name: 'Expand inputs for GET /users' }).click();
+  await dialog.getByText('Only return users with this role.', { exact: true }).waitFor();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await dialog.waitFor({ state: 'hidden' });
+
+  // Cancel discards the AI-applied form so the original local-file flow runs from empty inputs.
+  await panel.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await panel.getByText('No APIs connected yet', { exact: true }).waitFor();
+  await panel.getByRole('button', { name: 'Add connector', exact: true }).click();
+  await panel.getByRole('heading', { name: 'Add API connector' }).waitFor();
+  assert(
+    (await panel.getByLabel('Name', { exact: true }).inputValue()) === '',
+    'cancelling the form after the AI preview must discard the generated document',
+  );
+
   await panel.getByLabel('Name', { exact: true }).fill('UI Connector Lab');
   await panel.getByLabel('Description (optional)').fill('Connector UI smoke fixture');
   await panel.getByLabel('Authentication').selectOption('bearer');
@@ -742,6 +978,33 @@ try {
   );
   await panel.locator('.connector-row').getByText('UI Connector Lab', { exact: true }).waitFor();
   await panel.getByText('UI Smoke Items API · v1.0.0 · openapi-json', { exact: true }).waitFor();
+
+  // Saved connectors expose the same table view built from stored capabilities.
+  await panel.locator('.connector-row .connector-doc__table').click();
+  dialog = page.getByRole('dialog', { name: 'API document table' });
+  await dialog.waitFor();
+  await dialog.getByText('UI Smoke Items API', { exact: true }).waitFor();
+  await dialog.getByRole('button', { name: 'Expand inputs for POST /items/{id}/update' }).click();
+  await dialog.getByText('note', { exact: true }).waitFor();
+  await dialog.getByText('Item title shown in listings.', { exact: true }).waitFor();
+  assert(
+    (await dialog.locator('.api-doc-fields tbody tr').count()) === 3,
+    'the saved connector table must show the id path parameter and both body fields',
+  );
+  const savedTypes = await dialog.locator('.api-doc-fields__type').allTextContents();
+  assert(
+    JSON.stringify(savedTypes) === JSON.stringify(['integer', 'string', 'string']),
+    `the saved connector table must show resolved field types: ${JSON.stringify(savedTypes)}`,
+  );
+  const fieldDescriptions = await dialog.locator('.api-doc-fields__desc').allTextContents();
+  assert(
+    fieldDescriptions.length === 3 && fieldDescriptions.filter((text) => text === '—').length === 1,
+    `fields without descriptions must render an explicit dash: ${JSON.stringify(fieldDescriptions)}`,
+  );
+  await shot('api-doc-table.png');
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await dialog.waitFor({ state: 'hidden' });
+
   assert(
     (await panel.getByText('Write · approval', { exact: true }).count()) === 1,
     'the write capability must be labelled as approval-gated',
@@ -1174,7 +1437,7 @@ try {
 
   assert(pageErrors.length === 0, `browser reported errors: ${pageErrors.join(' | ')}`);
   console.log(
-    'UI smoke passed: direct local workspace, right-side settings pages, per-tool built-in MCP approvals, appearance, real MCP approval, one-time connector guide, connector tabs and scoped audits, persistence, i18n, shared local data, mobile.',
+    'UI smoke passed: direct local workspace, right-side settings pages, per-tool built-in MCP approvals, appearance, real MCP approval, one-time connector guide, AI API document generation with explicit use confirmation, nested API tables, connector tabs and scoped audits, persistence, i18n, shared local data, mobile.',
   );
   console.log(`Screenshots written to ${assetsDir}`);
 } catch (error) {

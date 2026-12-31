@@ -57,6 +57,40 @@ export interface ConnectorCapabilityView {
   rollbackExpected: boolean;
 }
 
+/** Operation details used by the API document table and AI review step. */
+export interface ConnectorApiOperation {
+  title: string;
+  description: string;
+  method: ConnectorHttpMethod;
+  path: string;
+  readOnly: boolean;
+  inputSchema: Record<string, unknown>;
+  parameters: ConnectorParameter[];
+  tags: string[];
+  requestContentType: string | null;
+}
+
+export interface ConnectorSpecPreview {
+  title: string;
+  version: string;
+  format: string;
+  baseUrlSuggestion: string | null;
+  warnings: string[];
+  operations: ConnectorApiOperation[];
+}
+
+export interface ConnectorGeneratedSpec extends ConnectorSpecPreview {
+  specText: string;
+  model: string;
+  providerName: string;
+}
+
+/** A text file, repository source file, or pasted content sent for AI analysis. */
+export interface ConnectorSourceDocument {
+  name: string;
+  content: string;
+}
+
 export interface ConnectorLastTest {
   ok: boolean;
   at: string;

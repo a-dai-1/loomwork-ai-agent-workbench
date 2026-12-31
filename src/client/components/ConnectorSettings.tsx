@@ -11,6 +11,8 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
+  Sparkles,
+  Table2,
   Trash2,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -20,6 +22,8 @@ import type {
   ConnectorAuthType,
   ConnectorCapabilityView,
   ConnectorChangeView,
+  ConnectorGeneratedSpec,
+  ConnectorSpecPreview,
   ConnectorTestResult,
   ConnectorView,
 } from '@shared/connectors';
@@ -28,8 +32,10 @@ import { ApiError, api } from '@/lib/api';
 import { describeError } from '@/lib/errors';
 import { formatDateTime } from '@/lib/format';
 import { getUiPrefs, updateUiPrefs } from '@/lib/prefs';
+import { ApiDocumentTable } from './ApiDocumentTable';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ConnectorDiff } from './ConnectorDiff';
+import { ConnectorSpecGenerator } from './ConnectorSpecGenerator';
 import { InlineNotice } from './InlineNotice';
 import { Modal } from './Modal';
 import { Select } from './Select';
@@ -85,6 +91,27 @@ const EMPTY_FORM: ConnectorFormState = {
 };
 
 const VISIBLE_CHANGES = 20;
+
+function previewFromConnector(connector: ConnectorView): ConnectorSpecPreview {
+  return {
+    title: connector.document.title,
+    version: connector.document.version,
+    format: connector.document.format,
+    baseUrlSuggestion: connector.baseUrl,
+    warnings: connector.document.warnings,
+    operations: connector.capabilities.map((capability) => ({
+      title: capability.title,
+      description: capability.description,
+      method: capability.method,
+      path: capability.path,
+      readOnly: capability.readOnly,
+      inputSchema: capability.inputSchema,
+      parameters: capability.parameters,
+      tags: capability.tags,
+      requestContentType: capability.requestContentType,
+    })),
+  };
+}
 
 function validHttpUrl(value: string): boolean {
   try {
@@ -167,6 +194,9 @@ export function ConnectorSettings({ open, onClose, pageLeading }: ConnectorSetti
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [rollbackTarget, setRollbackTarget] = useState<ConnectorChangeView | null>(null);
   const [rollbackBusy, setRollbackBusy] = useState(false);
+  const [generatorOpen, setGeneratorOpen] = useState(false);
+  const [documentTable, setDocumentTable] = useState<ConnectorSpecPreview | null>(null);
+  const [inspectBusy, setInspectBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const wasOpenRef = useRef(false);
   const openGenerationRef = useRef(0);
@@ -234,6 +264,9 @@ export function ConnectorSettings({ open, onClose, pageLeading }: ConnectorSetti
     if (!open) {
       wasOpenRef.current = false;
       openGenerationRef.current += 1;
+      setGeneratorOpen(false);
+      setDocumentTable(null);
+      setInspectBusy(false);
       return;
     }
     if (wasOpenRef.current) return;
@@ -311,6 +344,47 @@ export function ConnectorSettings({ open, onClose, pageLeading }: ConnectorSetti
     } catch {
       toast.push(t('toast.loadFailed'), 'error');
     }
+  };
+
+  const openFormTable = async (): Promise<void> => {
+    if (inspectBusy) return;
+    const specText = form.specText;
+    if (specText.trim()) {
+      setInspectBusy(true);
+      try {
+        const result = await api<{ preview: ConnectorSpecPreview }>('/connectors/inspect', {
+          method: 'POST',
+          body: { specText },
+        });
+        setDocumentTable(result.preview);
+      } catch (error) {
+        let message = describeError(t, error) || t('toast.loadFailed');
+        if (error instanceof ApiError && error.code === 'CONNECTOR_SPEC_INVALID' && error.message) {
+          message = `${message} ${error.message}`;
+        }
+        toast.push(message, 'error');
+      } finally {
+        setInspectBusy(false);
+      }
+      return;
+    }
+    if (editing && editing.capabilities.length > 0) {
+      setDocumentTable(previewFromConnector(editing));
+    }
+  };
+
+  const applyGeneratedSpec = (draft: ConnectorGeneratedSpec): void => {
+    setForm((current) => ({
+      ...current,
+      name: current.name.trim()
+        ? current.name
+        : draft.title.trim().slice(0, LIMITS.connectorNameChars),
+      baseUrl: current.baseUrl.trim() ? current.baseUrl : (draft.baseUrlSuggestion ?? ''),
+      specText: draft.specText,
+    }));
+    setFormError('');
+    setGeneratorOpen(false);
+    toast.push(t('connectors.aiApplied'));
   };
 
   const handleSubmit = async (): Promise<void> => {
@@ -841,6 +915,14 @@ export function ConnectorSettings({ open, onClose, pageLeading }: ConnectorSetti
                                     date: formatDateTime(connector.document.importedAt, locale),
                                   })}
                                 </span>
+                                <button
+                                  type="button"
+                                  className="btn btn--secondary btn--sm connector-doc__table"
+                                  onClick={() => setDocumentTable(previewFromConnector(connector))}
+                                >
+                                  <Table2 size={13} aria-hidden="true" />
+                                  {t('connectors.viewTable')}
+                                </button>
                               </div>
 
                               {connector.document.warnings.length > 0 && (
@@ -1280,23 +1362,48 @@ export function ConnectorSettings({ open, onClose, pageLeading }: ConnectorSetti
             <div className="field">
               <div className="connector-doc-field__head">
                 <span className="field__label">{t('connectors.document')}</span>
-                <button
-                  type="button"
-                  className="btn btn--secondary btn--sm"
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  <FileUp size={13} aria-hidden="true" />
-                  {t('connectors.loadFile')}
-                </button>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  className="sr-only"
-                  accept=".json,.yaml,.yml,application/json,application/yaml,text/yaml,text/x-yaml"
-                  tabIndex={-1}
-                  aria-label={t('connectors.loadFile')}
-                  onChange={(event) => void handleFile(event)}
-                />
+                <div className="connector-doc-field__actions">
+                  <button
+                    type="button"
+                    className="btn btn--secondary btn--sm"
+                    onClick={() => void openFormTable()}
+                    disabled={
+                      inspectBusy ||
+                      !(
+                        form.specText.trim().length > 0 ||
+                        (editing !== null && editing.capabilities.length > 0)
+                      )
+                    }
+                  >
+                    {inspectBusy ? <Spinner size="sm" /> : <Table2 size={13} aria-hidden="true" />}
+                    {t('connectors.viewTable')}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--secondary btn--sm"
+                    onClick={() => setGeneratorOpen(true)}
+                  >
+                    <Sparkles size={13} aria-hidden="true" />
+                    {t('connectors.aiGenerate')}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--secondary btn--sm"
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <FileUp size={13} aria-hidden="true" />
+                    {t('connectors.loadFile')}
+                  </button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    className="sr-only"
+                    accept=".json,.yaml,.yml,application/json,application/yaml,text/yaml,text/x-yaml"
+                    tabIndex={-1}
+                    aria-label={t('connectors.loadFile')}
+                    onChange={(event) => void handleFile(event)}
+                  />
+                </div>
               </div>
               <textarea
                 className="input textarea textarea--mono connector-spec"
@@ -1336,6 +1443,67 @@ export function ConnectorSettings({ open, onClose, pageLeading }: ConnectorSetti
               </label>
             </div>
           </form>
+        )}
+      </Modal>
+
+      <ConnectorSpecGenerator
+        open={generatorOpen}
+        onClose={() => setGeneratorOpen(false)}
+        onUse={applyGeneratedSpec}
+      />
+
+      <Modal
+        open={documentTable !== null}
+        title={t('connectors.tableTitle')}
+        onClose={() => setDocumentTable(null)}
+        size="xl"
+        footer={
+          <button
+            type="button"
+            className="btn btn--secondary"
+            onClick={() => setDocumentTable(null)}
+          >
+            {t('common.close')}
+          </button>
+        }
+      >
+        {documentTable && (
+          <div className="api-doc-preview">
+            <div className="api-doc-preview__head">
+              <div>
+                <strong>{documentTable.title}</strong>
+                <span className="api-doc-preview__meta">
+                  v{documentTable.version} · {documentTable.format}
+                </span>
+              </div>
+              <div className="api-doc-preview__meta">
+                <span>
+                  {t('connectors.table.operationSummary', {
+                    count: documentTable.operations.length,
+                  })}
+                </span>
+                {documentTable.baseUrlSuggestion && <code>{documentTable.baseUrlSuggestion}</code>}
+              </div>
+            </div>
+            {documentTable.warnings.length > 0 && (
+              <details className="mcp-row__tools connector-warnings">
+                <summary>
+                  <span>
+                    {t('connectors.documentWarnings', {
+                      count: documentTable.warnings.length,
+                    })}
+                  </span>
+                  <ChevronDown size={14} aria-hidden="true" />
+                </summary>
+                <ul className="connector-warning-list">
+                  {documentTable.warnings.map((warning, index) => (
+                    <li key={`${index}-${warning}`}>{warning}</li>
+                  ))}
+                </ul>
+              </details>
+            )}
+            <ApiDocumentTable operations={documentTable.operations} />
+          </div>
         )}
       </Modal>
 

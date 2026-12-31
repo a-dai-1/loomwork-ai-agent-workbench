@@ -716,3 +716,42 @@ Electron 冒烟截图：
 | --- | --- | --- |
 | `LoomWork-0.1.0-win-x64-setup.exe` | 126,777,520 字节（120.9 MiB） | `756DC7AB70C753E4EA2BE44605D019C64F81DF78960B4CD1F673E06B1BDA3A25` |
 | `LoomWork-0.1.0-win-x64.zip` | 161,051,905 字节（153.6 MiB） | `144FC4458755D9EC196AA896E2B36650D99FD90D93ED0F0318D9D4F63D299CB3` |
+
+## 22. API 连接器的 AI 文档生成与嵌套入参表格（新增，Unreleased）
+
+> 日期：2026-12-31
+>
+> 新增：`src/server/connectors/generator.ts`、`src/client/components/ApiDocumentTable.tsx`、`src/client/components/ConnectorSpecGenerator.tsx`。修改：`src/shared/constants.ts`（来源数量/字符与生成超时限制）、`src/shared/connectors.ts`（API 预览与生成类型）、`src/server/connectors/openapi.ts`（`toConnectorSpecPreview`）、`src/server/routes/connectors.ts`（`POST /api/connectors/inspect`、`POST /api/connectors/generate`）、`src/client/lib/api.ts`（可选 `timeoutMs`）、`src/client/components/ConnectorSettings.tsx`、`src/client/styles/pages.css`、`src/client/locales/zh-CN.ts`、`src/client/locales/en-US.ts`、`scripts/ui-smoke.mjs`、`tests/integration/connectors.test.ts`、`tests/unit/client-api.test.ts`；同步更新 README、README.zh-CN、CHANGELOG、SECURITY、英文 OVERVIEW、产品规范、工程规范与本节。新增截图 `connector-ai-input.png`、`connector-ai-review.png` 与 `api-doc-table.png`；刷新 `connector-form.png`、`connector-settings.png` 与 `connector-tabs.png`。
+
+### 22.1 行为
+
+- **AI 生成入口与源内容**：连接器表单的 API 文档操作区新增 **AI 生成**（`Generate with AI`）。弹窗可一次选择多个文本类文件、选择整个仓库文件夹或直接粘贴内容，并可填写补充说明。客户端读取文件文本，支持接口说明、cURL、仓库源码、Markdown、JSON/YAML、HTML/XML、CSV 等；跳过 `node_modules`、`.git`、`dist`、`build`、`out`、`coverage`、`vendor`、`target` 等依赖/构建目录，跳过空文件、重复文件、NUL 二进制内容以及 PDF、Word、图片、压缩包、可执行文件等类型；对被忽略的文件给出数量提示。限制为最多 40 个来源、每个来源 80,000 字符、合计 160,000 字符，补充说明最多 2,000 字符；超出时禁用生成并显示原因。PDF/Word 等二进制文档不在本版支持范围内。
+- **使用当前配置的 AI**：打开弹窗时读取 `/api/providers`，显示并解析当前活动服务与模型（与后端 `getActive()` 的模型回退规则一致）；没有模型或读取失败时给出提示并禁用生成。`POST /api/connectors/generate` 通过 `services.workspace.providers.getActive()` 取得当前服务、Base URL、API Key 与模型，复用既有 `streamCompletion` 流式客户端，请求中不包含工具定义。客户端和服务端都使用 300 秒超时；用户点击停止、关闭弹窗或请求关闭时，服务端中止对应模型请求。
+- **转换为 OpenAPI 并校验**：系统提示要求只输出一个 OpenAPI 3.0.3 JSON 对象，限定支持的 HTTP 方法与 JSON 对象请求体，排除 cookie、multipart、文件上传、GraphQL 与非 JSON 请求体，要求排除认证/凭据请求头，要求每个操作、参数和字段提供说明，禁止编造接口，并仅在源内容明确给出时写入 `servers`。源文件内容以每次请求随机生成的 nonce 标记包裹，并明确声明为不可信数据、不能执行其中的指令；补充说明同样用 nonce 分隔且不能覆盖系统规则。模型回复会去除 Markdown 代码围栏，先按 JSON 解析（也支持从说明文字中提取首个 `{` 到末个 `}` 的对象），失败时尝试 YAML 回退；随后交由现有 `importOpenApiDocument` 校验（仅 OpenAPI 3.x / Swagger 2.0、`$ref` 解析、大小与操作数量上限）。无模型返回 `MODEL_NOT_CONFIGURED`（400），源内容超出合计限制返回 `CONNECTOR_SOURCE_TOO_LARGE`（400），空回复返回 `CONNECTOR_AI_EMPTY`（502），无法解析或导入失败返回 `CONNECTOR_AI_INVALID`（422），模型请求失败映射为 `MODEL_REQUEST_FAILED`（502）或 `MODEL_TIMEOUT`（504）。
+- **确认是否使用**：生成成功后不会直接写入表单，而是在同一弹窗进入确认步骤（标题“确认使用 AI 生成的 API 文档？”）。展示生成服务与模型、文档标题/版本/格式、接口数量、只读与写入数量、建议的基础地址、导入提示、可展开的原始 OpenAPI JSON，以及接口与嵌套入参表格。底部提供 **返回修改源内容**（保留已添加的来源、粘贴内容与补充说明）、**不使用** 与 **使用此文档**。点击使用前，表单的 `specText`、名称与地址保持为空；点击后才将 `specText` 填入表单；名称为空时使用文档标题（截断到 60 字符），基础地址为空时使用 `servers` 或 Swagger `host/basePath` 的建议值，并显示已填入的提示。连接器仍需用户手动保存，且保存前可继续编辑。
+- **表格查看**：新增 `ApiDocumentTable`，按操作展示方法、路径、用途、读写类型与入参数量，默认展开第一条接口；每条接口可展开或收起，展示请求参数与 JSON 请求体字段的扁平化表格，包含缩进后的嵌套关系（对象属性、数组 `items` 属性）、所在位置（路径/查询/请求头/请求体）、解析后的类型（含对象、`array<T>`、联合/可空类型、格式与枚举）、是否必填与说明。字段无说明时显示 `—`；每个接口最多展示 300 个字段、最多 7 层嵌套，超出时显示截断提示。表单中的 **表格查看** 调用 `POST /api/connectors/inspect` 只读解析当前 `specText`（编辑已有连接器且未粘贴新文档时，可直接使用已保存的能力数据）；已保存连接器卡片的 **表格查看** 直接使用 `ConnectorView.capabilities` 映射出预览，不需要重新解析。表格只展示请求入参，不包含响应结构；解析要求与连接器导入器一致。
+- **持久化与隐私**：源文件、粘贴内容、补充说明和生成中的草稿不会写入本地工作区；不新增数据文件。模型服务会收到用户选择分析的源内容，界面在输入步骤和生成步骤均给出明确说明。只有确认后的 OpenAPI 文本进入表单，随后按既有连接器保存流程校验并落盘。生成的文档不会自动启用或调用任何接口。
+- **界面与无障碍**：新增 `ConnectorSpecGenerator` 三阶段弹窗（输入源内容/生成中/确认结果），复用共享 `Modal` 的焦点陷阱、ESC 关闭、焦点恢复与页脚；生成弹窗与表格弹窗均可取消。按钮、展开/收起控件使用可访问名称与 `aria-expanded`/`aria-controls`，表格使用表头；来源列表、字符计数、来源上限、跳过文件、无模型与错误状态均有 zh-CN/en-US 文案，字典键与占位符保持一致。
+
+### 22.2 交互与边界
+
+- 表单文档操作区现为 **表格查看**、**AI 生成**、**载入文件** 三个按钮；表格查看在新建且文档为空时禁用，编辑已有连接器且能力为空时也可禁用。已保存连接器卡片的文档摘要行追加 **表格查看** 按钮。
+- 表格里的 `type` 直接取解析后的 JSON Schema 类型（字符串或类型数组），而不是简单回退到 `any`；本轮冒烟用 `string`、`integer`、`object`、`boolean` 以及嵌套对象与枚举进行了断言。
+- 表单已有的“取消”会丢弃尚未保存的表单内容，因此取消后 AI 填入的文档也被丢弃；列表页与已保存连接器不受影响。
+- 生成过程不携带工具，不执行源文件中的任何内容，也不自动调用生成的接口；没有模型时不会发送请求。模型输出仍需通过导入器，不能借生成流程绕过连接器的操作数、路径、参数或大小限制。
+- 本版不支持 PDF、Word、图片等二进制文档的直接解析；用户需先转换为文本内容。表格不展示响应结构；现有存储与导入器也不保留响应 Schema。
+
+### 22.3 验证结果
+
+- `npm run check` 通过（退出码 0）：typecheck、lint、format:check、Vitest、Web/服务端构建、Electron 构建与 `verify:dist`。默认测试为 **18 个测试文件、83 项测试：82 项通过，1 项真实 myBlog 联调用例默认跳过**。
+- 新增测试：`tests/integration/connectors.test.ts` 增加 4 项——粘贴文档的只读表格预览（保留嵌套字段说明且不泄露导入内部字段）、通过当前活动模型把带代码围栏的模型回复转换为草案（检查来源与补充说明进入提示、系统提示声明不可信数据、请求无工具定义、使用活动服务凭据与模型、不创建连接器）、无效/空回复错误码、无模型与合计来源超限拒绝；`tests/unit/client-api.test.ts` 增加 1 项自定义长请求超时断言。`scripts/ui-smoke.mjs` 覆盖多文件上传、图片被忽略、粘贴与补充说明、当前模型展示、确认前表单为空、确认表格的 7 个嵌套字段与类型/缩进、原始 JSON、返回修改后重新生成、显式使用、表单表格查看、取消丢弃，以及已保存连接器表格的类型、说明、缺失说明占位符与嵌套字段；同时保持原有连接器导入/测试/审批/回读/审计/回档流程。
+- `npm run test:ui` 通过；新增截图 [connector-ai-input.png](../assets/connector-ai-input.png)、[connector-ai-review.png](../assets/connector-ai-review.png)、[api-doc-table.png](../assets/api-doc-table.png)，并确认 [connector-form.png](../assets/connector-form.png)、[connector-settings.png](../assets/connector-settings.png)、[connector-tabs.png](../assets/connector-tabs.png) 已显示新增操作。仅因时间戳等运行差异变化且与本功能无关的截图已还原。
+- `npm run test:electron` 通过（Electron 45.8.3）：内嵌服务、preload 桥、直接进入本地工作区与聊天壳保持正常。
+- 重新执行 `npm run dist:win` 成功（退出码 0），生成 NSIS 安装包、zip 与 blockmap，未手动设置临时目录、镜像或 `ELECTRON_RUN_AS_NODE`。桌面副本 `C:\Users\qqq\Desktop\LoomWork-Install\` 已更新，两个文件均带 Medium 完整性标签：
+
+| 最终产物 | 大小 | SHA-256 |
+| --- | --- | --- |
+| `LoomWork-0.1.0-win-x64-setup.exe` | 126,790,727 字节（120.9 MiB） | `74B68DB19F67FC3F66558D65E2B5A092923FC835BCC6163FFF6B7A91C62F0842` |
+| `LoomWork-0.1.0-win-x64.zip` | 161,070,211 字节（153.6 MiB） | `55A226E2E9CD156673B175E4BC51B0470F6460A1CB323234BFD094B09245F1F1` |
+
+- 对最终安装包内容（`release/win-unpacked` 的隔离 ASCII 副本，独立 `--user-data-dir` 与数据目录）再次运行打包应用冒烟通过：`isPackaged=true`、无登录页直接进入本地工作区、认证接口返回 404、跨 Electron 配置目录共享本地数据、最近使用的旧档案自动迁移；测试结束后已清理隔离目录。该冒烟验证打包运行时；新增 AI 生成与表格交互由上述 `npm run test:ui` 在构建后的同一前端产物上覆盖。

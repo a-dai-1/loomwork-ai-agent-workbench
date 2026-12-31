@@ -16,6 +16,8 @@ export interface ApiOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   signal?: AbortSignal;
+  /** Override the default request timeout for long-running local endpoints. */
+  timeoutMs?: number;
 }
 
 export const API_TIMEOUT_MS = 60_000;
@@ -47,7 +49,7 @@ function headersFor(hasBody: boolean): Record<string, string> {
 
 export async function api<T>(path: string, options: ApiOptions = {}): Promise<T> {
   const method = options.method ?? (options.body !== undefined ? 'POST' : 'GET');
-  const timeoutSignal = AbortSignal.timeout(API_TIMEOUT_MS);
+  const timeoutSignal = AbortSignal.timeout(options.timeoutMs ?? API_TIMEOUT_MS);
   const signal = options.signal ? AbortSignal.any([options.signal, timeoutSignal]) : timeoutSignal;
   let response: Response;
   try {

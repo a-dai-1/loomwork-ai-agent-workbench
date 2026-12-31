@@ -33,4 +33,27 @@ describe('client API request timeout', () => {
     expect(fetchMock).toHaveBeenCalledOnce();
     expect(API_TIMEOUT_MS).toBe(60_000);
   });
+
+  it('uses a custom timeout for long-running requests', async () => {
+    const timeoutSpy = vi
+      .spyOn(AbortSignal, 'timeout')
+      .mockImplementation(() => new AbortController().signal);
+    const fetchMock = vi.fn(async () => {
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(
+      api('/connectors/generate', {
+        method: 'POST',
+        body: { sources: [] },
+        timeoutMs: 300_000,
+      }),
+    ).resolves.toEqual({ ok: true });
+    expect(timeoutSpy).toHaveBeenCalledWith(300_000);
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
 });
