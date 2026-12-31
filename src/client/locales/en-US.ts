@@ -107,7 +107,7 @@ export const enUS: TranslationResources = {
     capabilitiesLabel: 'Built-in capabilities',
     capabilityModels: 'Chat with any OpenAI-compatible model',
     capabilityTools: 'Call MCP tools, with approval for key actions',
-    capabilityConnectors: 'Turn existing APIs into approval-gated tools',
+    capabilityConnectors: 'Turn existing APIs into tools with per-operation approval',
     capabilitySkills: 'Load skills on demand; data stays local',
     recommendedPrompts: 'Suggested prompts',
     placeholder: 'Ask anything… Enter to send, Shift+Enter for a new line',
@@ -368,7 +368,7 @@ export const enUS: TranslationResources = {
       'This connector was deleted. Its change audit is kept below, but these changes can no longer be rolled back.',
     emptyTitle: 'No APIs connected yet',
     emptyBody:
-      'Import an OpenAPI or Swagger document to make existing operations available to the agent. Reads work as soon as you save; writes stay off until you enable them.',
+      'Import an OpenAPI or Swagger document to make existing operations available to the agent. All operations start available; set approval per operation if needed.',
     modalAddTitle: 'Add API connector',
     modalEditTitle: 'Edit API connector',
     name: 'Name',
@@ -542,15 +542,26 @@ export const enUS: TranslationResources = {
     readGroup: 'Read',
     writeGroup: 'Write',
     readOnlyBadge: 'Read',
-    writeApprovalBadge: 'Write · approval',
+    writeBadge: 'Write',
+    approvalRequiredBadge: 'Approval required',
+    approvalNotRequiredBadge: 'No approval',
+    capabilityDisabledBadge: 'Disabled',
     noCapabilities: 'This document has no usable operations.',
     capabilitiesHint:
-      'Read operations are ready as soon as you save. Write operations need to be enabled by you, and every call asks for your approval first.',
+      'All operations are available by default. Toggle an operation off, or choose whether calls need your approval; GET skips approval by default and other methods require it.',
     capabilityReadHint: 'The agent can call this read operation directly.',
-    capabilityWriteHint: 'Hidden until you enable it; every call asks for your approval.',
+    capabilityReadApprovalHint:
+      'The agent asks for your approval before calling this read operation.',
+    capabilityWriteHint: 'Runs without an approval prompt; writes are still verified and audited.',
+    capabilityWriteApprovalHint:
+      'Every call asks for your approval first; writes are verified and audited.',
     enableCapability: 'Enable capability',
+    availableLabel: 'Available',
+    requiresApprovalLabel: 'Requires approval',
     capabilityEnabledToast: 'Capability enabled',
     capabilityDisabledToast: 'Capability disabled',
+    capabilityApprovalOnToast: 'Calls to this operation now require approval',
+    capabilityApprovalOffToast: 'Calls to this operation no longer require approval',
     verifyWith: 'Read-back: {{capability}}',
     verifyFields: 'Verification fields: {{fields}}',
     verifyNone: 'No read operation was found for after-write verification',
@@ -560,7 +571,7 @@ export const enUS: TranslationResources = {
     changesHint:
       'Writes for this connector submitted through LoomWork appear here. Verified changes can be rolled back within 24 hours, after LoomWork checks that the data has not changed again.',
     noChanges:
-      'No writes for this connector yet. Enable a write operation and use it in chat to see a record here.',
+      'No writes for this connector yet. Use a write operation in chat to see a record here.',
     moreChanges: 'Showing the latest {{shown}} of {{total}} records.',
     changeTitle: '{{capability}}',
     changeBy: '{{actor}} · {{source}} · {{time}}',
@@ -624,13 +635,14 @@ export const enUS: TranslationResources = {
         'Not sure where to find it? A backend Swagger page can usually export the document, or ask your backend team.',
       step2Title: 'Add and test the connector',
       step2Body:
-        'Choose “Add connector”, paste or load the API document, enter the base URL and authentication, then save. The connector gets its own tab. Read operations are ready by default; choose “Test” to check the address, network, and document.',
+        'Choose “Add connector”, paste or load the API document, enter the base URL and authentication, then save. The connector gets its own tab. All operations start available; GET operations skip approval by default and other methods ask first. Choose “Test” to check the address, network, and document.',
       step2Tip:
         'The test calls one read-only operation with no required inputs, so success does not prove write access or a valid token. Credentials stay encrypted on this device.',
       step3Title: 'Use it in a conversation',
       step3Body:
-        'Return to chat and describe the task in plain language. Reads run without approval. To change data, open the connector’s tab and enable the specific write operation first; the agent shows a before/after preview and submits only after you approve.',
-      step3Tip: 'Write operations start disabled, and every write call needs your approval.',
+        'Return to chat and describe the task in plain language. All operations are available by default; GET reads skip approval by default and other methods ask first. In the connector’s card you can disable an operation or change its approval requirement. For writes, the agent still prepares a before/after preview, re-checks state, and verifies the result; when approval is on, it submits only after you approve.',
+      step3Tip:
+        'All operations start available. GET skips approval by default; all other methods require approval by default. Each operation can be changed individually.',
       step4Title: 'Verify, roll back, and review',
       step4Body:
         'After a write, LoomWork reads the operation back and checks the fields. Confirmed values are marked “Verified”. Open the connector’s tab and review “Change audit”; verified changes can be rolled back within 24 hours.',

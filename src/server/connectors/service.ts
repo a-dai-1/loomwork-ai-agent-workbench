@@ -269,9 +269,13 @@ export class ConnectorService {
       for (const capability of record.capabilities) {
         if (!capability.enabled) continue;
         const name = connectorToolName(record.id, capability.name);
-        const mode = capability.readOnly
-          ? 'Read-only operation; no user approval is required.'
-          : 'Write operation; it requires explicit user approval before execution and reports read-back verification and rollback availability.';
+        const mode = capability.requiresApproval
+          ? capability.readOnly
+            ? 'Read-only operation; it requires explicit user approval before execution.'
+            : 'Write operation; it requires explicit user approval before execution and reports read-back verification and rollback availability.'
+          : capability.readOnly
+            ? 'Read-only operation; no user approval is required.'
+            : 'Write operation; it does not require user approval and reports read-back verification and rollback availability.';
         tools.push({
           type: 'function',
           function: {
@@ -290,7 +294,7 @@ export class ConnectorService {
           capabilityName: capability.name,
           capabilityTitle: capability.title,
           readOnly: capability.readOnly,
-          requiresApproval: !capability.readOnly,
+          requiresApproval: capability.requiresApproval,
           method: capability.method as ConnectorHttpMethod,
           path: capability.path,
         };

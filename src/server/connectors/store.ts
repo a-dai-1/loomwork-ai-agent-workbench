@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
-import { readFile, writeFile } from 'node:fs/promises';
+import { access, readFile, writeFile } from 'node:fs/promises';
 import { z } from 'zod';
 import type {
   ConnectorAuthType,
@@ -68,7 +68,7 @@ export interface ConnectorRecord {
 }
 
 interface ConnectorsFile {
-  version: 1;
+  version: number;
   connectors: ConnectorRecord[];
 }
 
@@ -119,10 +119,16 @@ export const connectorUpdateSchema = connectorUpdateFieldsSchema.refine(
 
 export const connectorEnabledSchema = z.object({ enabled: z.boolean() }).strict();
 
-export const connectorCapabilityToggleSchema = z.object({ enabled: z.boolean() }).strict();
+export const connectorCapabilityUpdateSchema = z
+  .object({ enabled: z.boolean().optional(), requiresApproval: z.boolean().optional() })
+  .strict()
+  .refine((value) => value.enabled !== undefined || value.requiresApproval !== undefined, {
+    message: 'At least one capability field must be provided.',
+  });
 
 export type ConnectorCreateInput = z.infer<typeof connectorCreateSchema>;
 export type ConnectorUpdateInput = z.infer<typeof connectorUpdateSchema>;
+export type ConnectorCapabilityUpdateInput = z.infer<typeof connectorCapabilityUpdateSchema>;
 
 function safeBaseUrl(value: string): string {
   if (!isHttpUrl(value)) {
@@ -200,11 +206,16 @@ function uniqueCapabilityName(base: string, used: Set<string>): string {
   return candidate;
 }
 
+function defaultRequiresApproval(method: string): boolean {
+  return method !== 'GET';
+}
+
 function toCapabilityRecord(
   operation: ImportedConnectorOperation,
   id: string,
   name: string,
   enabled: boolean,
+  requiresApproval: boolean,
 ): ConnectorCapabilityRecord {
   return {
     id,
@@ -216,7 +227,7 @@ function toCapabilityRecord(
     operationKey: operation.operationKey,
     readOnly: operation.readOnly,
     enabled,
-    requiresApproval: !operation.readOnly,
+    requiresApproval,
     inputSchema: operation.inputSchema,
     parameters: operation.parameters,
     tags: operation.tags,
@@ -240,8 +251,18 @@ function buildCapabilities(
   const usedNames = new Set<string>(firstPass.filter((item) => item.old).map((item) => item.name));
   const records: ConnectorCapabilityRecord[] = firstPass.map(({ operation, old, name }) => {
     const finalName = old ? name : uniqueCapabilityName(name, usedNames);
-    const enabled = old && old.readOnly === operation.readOnly ? old.enabled : operation.readOnly;
-    return toCapabilityRecord(operation, old?.id ?? randomUUID(), finalName, enabled);
+    const enabled = typeof old?.enabled === 'boolean' ? old.enabled : true;
+    const requiresApproval =
+      typeof old?.requiresApproval === 'boolean'
+        ? old.requiresApproval
+        : defaultRequiresApproval(operation.method);
+    return toCapabilityRecord(
+      operation,
+      old?.id ?? randomUUID(),
+      finalName,
+      enabled,
+      requiresApproval,
+    );
   });
 
   const byKey = new Map(
@@ -308,6 +329,36 @@ function toView(record: ConnectorRecord): ConnectorView {
   };
 }
 
+/**
+ * Version 1 stored the old policy (reads enabled; writes disabled and always
+ * approval-gated). Migrate only values that still matched those defaults so
+ * one-time user choices, such as a deliberately disabled read operation,
+ * survive. Approval defaults are re-derived from the HTTP method.
+ */
+function migrateLegacyCapabilities(connectors: ConnectorRecord[]): ConnectorRecord[] {
+  return connectors.map((connector) => ({
+    ...connector,
+    capabilities: Array.isArray(connector.capabilities)
+      ? connector.capabilities.map((capability) => {
+          const oldEnabledDefault = capability.readOnly === true;
+          const oldApprovalDefault = !oldEnabledDefault;
+          const enabledWasDefault =
+            capability.enabled === undefined || capability.enabled === oldEnabledDefault;
+          const approvalWasDefault =
+            capability.requiresApproval === undefined ||
+            capability.requiresApproval === oldApprovalDefault;
+          return {
+            ...capability,
+            enabled: enabledWasDefault ? true : capability.enabled,
+            requiresApproval: approvalWasDefault
+              ? defaultRequiresApproval(capability.method)
+              : capability.requiresApproval,
+          };
+        })
+      : [],
+  }));
+}
+
 export class ConnectorStore {
   private readonly filePath: string;
   private readonly mutex = new Mutex();
@@ -319,15 +370,38 @@ export class ConnectorStore {
     this.keyPath = safeJoin(userRoot, 'connector-secrets.key');
   }
 
-  private async read(): Promise<ConnectorsFile> {
-    const file = await readJsonFile<ConnectorsFile>(this.filePath, () => ({
-      version: 1,
+  private async readRaw(): Promise<ConnectorsFile> {
+    const file = await readJsonFile<Partial<ConnectorsFile>>(this.filePath, () => ({
+      version: 2,
       connectors: [],
     }));
     return {
-      version: 1,
+      version: typeof file.version === 'number' ? file.version : 1,
       connectors: Array.isArray(file.connectors) ? file.connectors : [],
     };
+  }
+
+  private async read(): Promise<ConnectorsFile> {
+    const file = await this.readRaw();
+    if (file.version >= 2) return file;
+    return { version: 2, connectors: migrateLegacyCapabilities(file.connectors) };
+  }
+
+  /** Persist the one-time capability default migration for a legacy file. */
+  async migrateCapabilityDefaults(): Promise<void> {
+    await this.mutex.run(async () => {
+      try {
+        await access(this.filePath);
+      } catch {
+        return;
+      }
+      const file = await this.readRaw();
+      if (file.version >= 2) return;
+      await writeJsonAtomic(this.filePath, {
+        version: 2,
+        connectors: migrateLegacyCapabilities(file.connectors),
+      });
+    });
   }
 
   private async getKey(): Promise<Buffer> {
@@ -583,6 +657,33 @@ export class ConnectorStore {
         );
       }
       capability.enabled = enabled;
+      connector.updatedAt = nowIso();
+      await writeJsonAtomic(this.filePath, file);
+      return toView(connector);
+    });
+  }
+
+  async updateCapability(
+    connectorId: string,
+    capabilityId: string,
+    patch: ConnectorCapabilityUpdateInput,
+  ): Promise<ConnectorView> {
+    return this.mutex.run(async () => {
+      const file = await this.read();
+      const connector = file.connectors.find((item) => item.id === connectorId);
+      if (!connector) throw new AppError('CONNECTOR_NOT_FOUND', 404, 'Connector not found.');
+      const capability = connector.capabilities.find((item) => item.id === capabilityId);
+      if (!capability) {
+        throw new AppError(
+          'CONNECTOR_CAPABILITY_NOT_FOUND',
+          404,
+          'Connector capability not found.',
+        );
+      }
+      if (patch.enabled !== undefined) capability.enabled = patch.enabled;
+      if (patch.requiresApproval !== undefined) {
+        capability.requiresApproval = patch.requiresApproval;
+      }
       connector.updatedAt = nowIso();
       await writeJsonAtomic(this.filePath, file);
       return toView(connector);

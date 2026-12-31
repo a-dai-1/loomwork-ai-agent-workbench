@@ -1,4 +1,8 @@
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { ConnectorStore } from '../../src/server/connectors/store';
 import type {
   ConnectorChangeView,
   ConnectorGeneratedSpec,
@@ -172,8 +176,12 @@ describe('Connector gateway through the Agent tool surface', () => {
     expect(connector.document.hash).toMatch(/^[0-9a-f]{64}$/);
     expect(connector.capabilities).toHaveLength(3);
     expect(connector.capabilities.filter((capability) => capability.readOnly)).toHaveLength(2);
-    expect(writeCapability.enabled).toBe(false);
+    expect(writeCapability.enabled).toBe(true);
     expect(writeCapability.requiresApproval).toBe(true);
+    expect(getCapability.enabled).toBe(true);
+    expect(getCapability.requiresApproval).toBe(false);
+    expect(listCapability.enabled).toBe(true);
+    expect(listCapability.requiresApproval).toBe(false);
     expect(getCapability.verifyCapabilityId).toBeNull();
     expect(writeCapability.verifyCapabilityName).toBe('getitem');
     expect(writeCapability.verifyFields).toEqual(['id']);
@@ -236,9 +244,12 @@ describe('Connector gateway through the Agent tool surface', () => {
     const tools = connectorTools(fake.requests[0]);
     expect(tools.map((tool) => tool.name)).toContain(getCapability.toolName);
     expect(tools.map((tool) => tool.name)).toContain(listCapability.toolName);
-    expect(tools.map((tool) => tool.name)).not.toContain(writeCapability.toolName);
+    expect(tools.map((tool) => tool.name)).toContain(writeCapability.toolName);
     expect(tools.find((tool) => tool.name === getCapability.toolName)?.description).toContain(
       'Read-only operation',
+    );
+    expect(tools.find((tool) => tool.name === writeCapability.toolName)?.description).toContain(
+      'requires explicit user approval',
     );
     expect(tools.find((tool) => tool.name === getCapability.toolName)?.parameters).toMatchObject({
       type: 'object',
@@ -263,6 +274,155 @@ describe('Connector gateway through the Agent tool surface', () => {
       (await client.get<{ changes: ConnectorChangeView[] }>('/api/connectors/changes')).data
         .changes,
     ).toEqual([]);
+  });
+
+  it('enables every capability by default and enforces per-capability approval choices', async () => {
+    const setup = await setupConnector();
+    const { client, connector, getCapability, writeCapability, fake, upstream } = setup;
+    const endpoint = `/api/connectors/${connector.id}/capabilities`;
+    const getListed = async (): Promise<ConnectorView> => {
+      const response = await client.get<{ connectors: ConnectorView[] }>('/api/connectors');
+      expect(response.status).toBe(200);
+      const found = response.data.connectors.find((item) => item.id === connector.id);
+      if (!found) throw new Error('Connector disappeared.');
+      return found;
+    };
+
+    const initial = await getListed();
+    expect(initial.capabilities).toHaveLength(3);
+    expect(initial.capabilities.every((capability) => capability.enabled)).toBe(true);
+    expect(
+      initial.capabilities.find((capability) => capability.id === getCapability.id),
+    ).toMatchObject({ readOnly: true, enabled: true, requiresApproval: false });
+    expect(
+      initial.capabilities.find((capability) => capability.id === writeCapability.id),
+    ).toMatchObject({ readOnly: false, enabled: true, requiresApproval: true });
+
+    const emptyPatch = await client.patch<{ error: { code: string } }>(
+      `${endpoint}/${getCapability.id}`,
+      {},
+    );
+    expect(emptyPatch.status).toBe(400);
+    expect(emptyPatch.data.error.code).toBe('VALIDATION_ERROR');
+    const invalidType = await client.patch<{ error: { code: string } }>(
+      `${endpoint}/${getCapability.id}`,
+      { requiresApproval: 'yes' },
+    );
+    expect(invalidType.status).toBe(400);
+    expect(invalidType.data.error.code).toBe('VALIDATION_ERROR');
+
+    const readApproval = await client.patch<{ connector: ConnectorView }>(
+      `${endpoint}/${getCapability.id}`,
+      { requiresApproval: true },
+    );
+    expect(readApproval.status).toBe(200);
+    expect(
+      readApproval.data.connector.capabilities.find(
+        (capability) => capability.id === getCapability.id,
+      ),
+    ).toMatchObject({ enabled: true, requiresApproval: true });
+
+    fake.enqueue(
+      toolCallsSseReply([
+        { id: 'call_read_with_approval', name: getCapability.toolName, arguments: { id: 1 } },
+      ]),
+      textSseReply(['The read completed after approval.']),
+    );
+    let runId = '';
+    let readApprovals = 0;
+    let readResult = '';
+    let pendingReadSeen = false;
+    const readRun = await streamChatAs(
+      client,
+      { message: 'Read item 1 with approval.', reasoning: { enabled: false, effort: 'medium' } },
+      async (event) => {
+        if (event.type === 'run_started') runId = event.runId;
+        if (
+          event.type === 'tool_call' &&
+          event.toolCall.name === getCapability.toolName &&
+          event.toolCall.status === 'pending_approval'
+        ) {
+          pendingReadSeen = true;
+        }
+        if (event.type === 'approval_required') {
+          readApprovals += 1;
+          expect(event.toolCall.preview).toBeUndefined();
+          expect(
+            upstream.calls.filter((call) => call.method === 'GET' && call.path === '/items/1'),
+          ).toHaveLength(0);
+          const approved = await client.post(`/api/runs/${runId}/approvals/${event.approvalId}`, {
+            approved: true,
+          });
+          expect(approved.status).toBe(200);
+        }
+        if (event.type === 'tool_result' && event.status === 'completed') {
+          readResult = event.resultPreview ?? '';
+        }
+      },
+    );
+    expect(readRun.status).toBe(200);
+    expect(pendingReadSeen).toBe(true);
+    expect(readApprovals).toBe(1);
+    expect(readResult).toContain('"title":"Original title"');
+    const readTool = connectorTools(fake.requests[0]).find(
+      (tool) => tool.name === getCapability.toolName,
+    );
+    expect(readTool?.description).toContain('requires explicit user approval');
+
+    const writeApproval = await client.patch<{ connector: ConnectorView }>(
+      `${endpoint}/${writeCapability.id}`,
+      { requiresApproval: false },
+    );
+    expect(writeApproval.status).toBe(200);
+    expect(
+      writeApproval.data.connector.capabilities.find(
+        (capability) => capability.id === writeCapability.id,
+      ),
+    ).toMatchObject({ enabled: true, requiresApproval: false });
+
+    fake.enqueue(
+      toolCallsSseReply([
+        {
+          id: 'call_write_without_approval',
+          name: writeCapability.toolName,
+          arguments: { id: 1, title: 'Written without approval' },
+        },
+      ]),
+      textSseReply(['The write completed without approval.']),
+    );
+    let writeApprovals = 0;
+    let pendingWriteSeen = false;
+    let previewSeen = false;
+    const writeRun = await streamChatAs(
+      client,
+      {
+        message: 'Update item 1 without approval.',
+        reasoning: { enabled: false, effort: 'medium' },
+      },
+      (event) => {
+        if (event.type === 'approval_required') writeApprovals += 1;
+        if (event.type === 'tool_call' && event.toolCall.name === writeCapability.toolName) {
+          if (event.toolCall.status === 'pending_approval') pendingWriteSeen = true;
+          if (event.toolCall.preview) previewSeen = true;
+        }
+      },
+    );
+    expect(writeRun.status).toBe(200);
+    expect(writeApprovals).toBe(0);
+    expect(pendingWriteSeen).toBe(false);
+    expect(previewSeen).toBe(true);
+    expect(upstream.items.get(1)?.title).toBe('Written without approval');
+    const changes = await client.get<{ changes: ConnectorChangeView[] }>('/api/connectors/changes');
+    expect(changes.data.changes).toHaveLength(1);
+    expect(changes.data.changes[0]).toMatchObject({
+      capabilityId: writeCapability.id,
+      status: 'verified',
+    });
+    const lastRequest = fake.requests[fake.requests.length - 1];
+    const writeTool = connectorTools(lastRequest).find(
+      (tool) => tool.name === writeCapability.toolName,
+    );
+    expect(writeTool?.description).toContain('does not require user approval');
   });
 
   it('enforces schema validation for tool arguments before touching the upstream API', async () => {
@@ -1348,5 +1508,121 @@ describe('AI API document inspection and generation', () => {
     expect(tooLarge.status).toBe(400);
     expect(tooLarge.data.error.code).toBe('CONNECTOR_SOURCE_TOO_LARGE');
     expect(setup.fake.requests).toHaveLength(0);
+  });
+});
+
+describe('Connector capability policy migration', () => {
+  it('migrates legacy capability defaults once while keeping explicit choices', async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), 'loomwork-connector-migration-'));
+    cleanup.push(() => rm(directory, { recursive: true, force: true }));
+    const filePath = path.join(directory, 'connectors.json');
+    const capability = (
+      id: string,
+      method: string,
+      readOnly: boolean,
+      enabled: boolean,
+      requiresApproval: boolean,
+    ) => ({
+      id,
+      name: id.replaceAll('-', '_'),
+      title: id,
+      description: '',
+      method,
+      path: `/legacy/${id}`,
+      operationKey: `${method} /legacy/${id}`,
+      readOnly,
+      enabled,
+      requiresApproval,
+      inputSchema: {
+        type: 'object',
+        properties: {},
+        required: [],
+        additionalProperties: false,
+      },
+      parameters: [],
+      tags: [],
+      requestContentType: null,
+      verifyCapabilityId: null,
+      verifyFields: [],
+      rollbackExpected: false,
+    });
+    const legacy = {
+      version: 1,
+      connectors: [
+        {
+          id: 'legacy-connector',
+          name: 'Legacy Connector',
+          description: '',
+          baseUrl: 'https://api.example.test',
+          authType: 'none',
+          headerName: '',
+          credential: null,
+          enabled: true,
+          document: {
+            title: 'Legacy API',
+            version: '1.0.0',
+            format: 'openapi-json',
+            hash: 'a'.repeat(64),
+            importedAt: '2026-12-30T00:00:00.000Z',
+            warnings: [],
+          },
+          capabilities: [
+            capability('read-default', 'GET', true, true, false),
+            capability('read-disabled', 'GET', true, false, false),
+            capability('head-read', 'HEAD', true, true, false),
+            capability('write-default', 'POST', false, false, true),
+            capability('write-enabled', 'PATCH', false, true, true),
+            capability('write-custom-approval', 'DELETE', false, false, false),
+          ],
+          lastTest: null,
+          createdAt: '2026-12-30T00:00:00.000Z',
+          updatedAt: '2026-12-30T00:00:00.000Z',
+        },
+      ],
+    };
+    await writeFile(filePath, JSON.stringify(legacy, null, 2));
+
+    const store = new ConnectorStore(directory);
+    await store.migrateCapabilityDefaults();
+    const records = await store.listRecords();
+    const migrated = new Map(records[0].capabilities.map((item) => [item.id, item]));
+    expect(migrated.get('read-default')).toMatchObject({
+      enabled: true,
+      requiresApproval: false,
+    });
+    expect(migrated.get('read-disabled')).toMatchObject({
+      enabled: false,
+      requiresApproval: false,
+    });
+    expect(migrated.get('head-read')).toMatchObject({
+      enabled: true,
+      requiresApproval: true,
+    });
+    expect(migrated.get('write-default')).toMatchObject({
+      enabled: true,
+      requiresApproval: true,
+    });
+    expect(migrated.get('write-enabled')).toMatchObject({
+      enabled: true,
+      requiresApproval: true,
+    });
+    expect(migrated.get('write-custom-approval')).toMatchObject({
+      enabled: true,
+      requiresApproval: false,
+    });
+    const persisted = JSON.parse(await readFile(filePath, 'utf8')) as { version: number };
+    expect(persisted.version).toBe(2);
+
+    await store.updateCapability('legacy-connector', 'write-default', {
+      enabled: false,
+      requiresApproval: false,
+    });
+    await store.migrateCapabilityDefaults();
+    const reloaded = await new ConnectorStore(directory).listRecords();
+    const afterToggle = new Map(reloaded[0].capabilities.map((item) => [item.id, item]));
+    expect(afterToggle.get('write-default')).toMatchObject({
+      enabled: false,
+      requiresApproval: false,
+    });
   });
 });

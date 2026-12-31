@@ -790,3 +790,40 @@ Electron 冒烟截图：
 | `LoomWork-0.1.0-win-x64.zip` | 161,074,445 字节（153.6 MiB） | `9D72BD5EC199CBFD43B46A812C0E2ED4F8F1108DA1D9E7A953B47F5F51FE9310` |
 
 - 对最终安装包内容（`release/win-unpacked` 的隔离 ASCII 副本，独立 `--user-data-dir` 与数据目录）再次运行打包应用冒烟通过：`isPackaged=true`、无登录页直接进入本地工作区、认证接口返回 404、跨 Electron 配置目录共享本地数据、最近使用的旧档案自动迁移；测试结束后已清理隔离目录。模型解析修复的服务端代码已包含在 `app.asar` 内，构建与 `verify:dist` 一同通过；模型交互分支由使用假上游的集成测试和浏览器冒烟覆盖。
+
+## 24. API 连接器默认全部可用与逐接口审批开关（新增，Unreleased）
+
+> 日期：2026-12-31
+>
+> 修改：`src/server/connectors/store.ts`（默认策略、能力 PATCH 更新、version 1→2 迁移）、`src/server/workspace.ts`（启动时迁移）、`src/server/routes/connectors.ts`、`src/server/connectors/service.ts`（工具导出描述与 `requiresApproval` 元数据）、`src/server/chat/agent.ts`（按能力审批开关决定是否请求批准，覆盖读取与写入）、`src/server/builtin-mcp/service.ts`（工具说明更新，审批字段保持不可传入）、`src/client/components/ConnectorSettings.tsx`、`src/client/styles/pages.css`、`src/client/locales/zh-CN.ts`、`src/client/locales/en-US.ts`、`scripts/ui-smoke.mjs`、`tests/integration/connectors.test.ts`、`tests/integration/builtin-mcp.test.ts`；同步 README、README.zh-CN、CHANGELOG、SECURITY、英文 OVERVIEW、产品规范、工程规范、API 中台方案附录 B 与本节。刷新 `connector-settings.png`、`connector-tabs.png`、`connector-change.png`、`connector-rolled-back.png`、`chat-welcome.png`、`chat-setup.png`、`chat-light.png`、`chat-light-24.png`、`desktop-chat.png`（欢迎页能力文案随连接器审批策略更新）。
+
+### 24.1 行为变化
+
+- **所有接口默认可用**：导入 OpenAPI/Swagger 或生成文档后，所有能力的 `enabled` 默认都是 `true`；读取、写入都不再因默认策略被隐藏。仍保留“可用”开关，用户可逐个停用接口；被停用的能力不会导出给 Agent，直接调用会被 `CONNECTOR_CAPABILITY_DISABLED` 拒绝。
+- **逐接口“需要批准”开关**：每个能力有独立的 `requiresApproval`，与 `enabled` 一起显示在连接器卡片上（“可用 / 需要批准”，英文 “Available / Requires approval”）。默认值为 **GET 为 `false`，其余方法（POST/PUT/PATCH/DELETE/HEAD）为 `true`**；判断依据是 HTTP 方法而不是 `readOnly` 分类，因此 HEAD 和使用 `x-loomwork-readonly` 的非 GET 读取接口也默认需要批准，但可按需手动关闭。
+- **API**：`PATCH /api/connectors/:id/capabilities/:capabilityId` 现在接受 `{ enabled?: boolean, requiresApproval?: boolean }`，要求至少提供一项，校验其他未知字段并返回更新后的连接器视图。旧的 `{ enabled }` 请求保持兼容；UI 分别提交 `{ enabled }` 与 `{ requiresApproval }`。
+- **读取接口审批**：Agent 的初始工具状态与执行分支不再依据 `readOnly` 决定是否审批，而是依据 `ConnectorToolMeta.requiresApproval`。当 GET/读取接口开启批准时，初始状态为 `pending_approval`，展示通用审批弹窗（无写入字段预览，仅工具与参数），批准后调用 `executeRead`；拒绝后记录“用户拒绝”且不触碰上游。默认 GET 仍直接执行，保持原有读取体验。
+- **写入接口审批**：默认写操作仍先 `prepareAction`（参数校验、回读快照、字段差异预览）再等待审批；若用户关闭该能力的批准，则不再请求审批，但仍调用 `prepareAction` 与 `commitPrepared`，保留提交前状态复核、写后回读验证、审计和满足条件时的回档。工具描述、`meta.requiresApproval` 与 Agent 的初始/审批状态都来自能力记录。
+- **不可由内置 MCP 修改审批要求**：`connectors_create`、`connectors_update`、`connectors_set_capability_enabled` 继续使用严格 schema，不接受 `requiresApproval`；内置 MCP 仍可启用/停用能力，但不能关闭审批。工具说明已更新为“所有能力默认启用；审批仅在本机界面配置”。这避免模型通过工具调用绕过审批闸门。
+- **旧数据一次性迁移**：`connectors.json` 升级为 `version: 2`，`createLocalWorkspace()` 启动时调用 `ConnectorStore.migrateCapabilityDefaults()` 在写锁内执行并以原子写入落盘：
+  - 旧策略中属于默认值的写能力 `enabled: false` 改为 `true`；显式关闭的读能力（`readOnly=true` 且 `enabled=false`）保留关闭；其他 `enabled` 值不变。
+  - `requiresApproval` 若仍等于旧的 `!readOnly` 默认值（或缺失），按新规则 `method !== 'GET'` 写入；若旧值是非默认的自定义值则保留（例如手工设置的写能力免审批），因此迁移不会覆盖显式策略。
+  - 迁移只执行一次（version ≥ 2 直接返回）；之后重新导入同一操作（按 `operationKey` 匹配）会保留已有的 `enabled` 与 `requiresApproval`，新操作使用新默认值。
+  - 旧默认关闭的写能力如果曾被用户手工保持关闭，在旧文件中无法与默认值区分，迁移后会变为可用；用户可在卡片中再次关闭。这是实现“所有接口默认可用”的一次性明确取舍。
+- **界面**：连接器卡片每个接口右侧现在有两行带文字的开关（可用 / 需要批准），标题标签拆分为访问类型（只读/写入）与审批状态（需批准/无需批准），停用接口额外显示“已停用”。提示文案、空状态、变更审计空状态、新手引导第 2/3 步和欢迎页能力文案同步更新；中英文键与占位符保持一致。
+
+### 24.2 验证结果
+
+- `npm run check` 通过（退出码 0）：typecheck、lint、format:check、Vitest、Web/服务端构建、Electron 构建与 `verify:dist`。默认测试为 **18 个测试文件、88 项测试：87 项通过，1 项真实 myBlog 联调用例默认跳过**（取代第 23 节的 86 项）。
+- `tests/integration/connectors.test.ts` 由 18 项增至 20 项，新增并通过：① 所有能力默认 `enabled: true`，GET 默认 `requiresApproval: false`，写操作默认 `true`；能力 PATCH 空对象/错误类型返回 400；开启 GET 审批后 Agent 初始为 `pending_approval`、批准前没有访问上游、批准后读取成功；关闭写操作审批后无 `approval_required` 事件、仍生成预览并完成写入、回读验证与审计；工具描述分别反映“需要”与“不需要”显式批准。② version 1 文件的启动迁移：默认读保持启用、显式停用的读保持停用、HEAD 读改为需要批准、旧默认关闭的写能力和 `write-enabled` 变为可用、非默认的写能力免审批保留；落盘为 version 2，后续切换后再次执行迁移不会重置。`tests/integration/builtin-mcp.test.ts` 增加断言：所有能力默认启用、写能力默认需要批准、读能力默认无需批准；尝试通过 `connectors_set_capability_enabled` 传入 `requiresApproval` 会被拒绝，审批值保持为 `true`。
+- `npm run test:ui` 通过：在已保存连接器卡片上断言 3 个接口的“Enable capability”开关均为开启、2 个 GET 的“Requires approval”为关闭、POST 写操作为开启，并断言页面显示 1 个“Approval required”与 2 个“No approval”标签；将写能力的“可用”开关关闭/开启、将“需要批准”开关关闭/开启并等待对应 Toast 与 `aria-checked` 状态恢复，确保两个开关都真正持久化。既有 AI 文档生成/确认、表格查看、测试连接、第二连接器标签页、真实写审批、回读验证、审计与回档流程全部保持通过。
+- 更新界面截图：[connector-settings.png](../assets/connector-settings.png)、[connector-tabs.png](../assets/connector-tabs.png)、[connector-change.png](../assets/connector-change.png)、[connector-rolled-back.png](../assets/connector-rolled-back.png)，以及因欢迎页能力文案更新而刷新的 [chat-welcome.png](../assets/chat-welcome.png)、[chat-setup.png](../assets/chat-setup.png)、[chat-light.png](../assets/chat-light.png)、[chat-light-24.png](../assets/chat-light-24.png)、[desktop-chat.png](../assets/desktop-chat.png)。仅因时间戳等运行差异变化、与本功能无关的截图已还原。
+- `npm run test:electron` 通过（Electron 45.8.3）：内嵌服务、preload 桥、直接进入本地工作区与聊天壳正常。
+- 重新执行 `npm run dist:win` 成功（退出码 0），生成更新后的 NSIS 安装包、zip 与 blockmap。桌面副本 `C:\Users\qqq\Desktop\LoomWork-Install\` 已更新，两个文件均带 Medium 完整性标签；以下校验值取代第 23 节的旧构建值：
+
+| 最终产物 | 大小 | SHA-256 |
+| --- | --- | --- |
+| `LoomWork-0.1.0-win-x64-setup.exe` | 126,795,534 字节（120.9 MiB） | `C1967DB24D04CF4A0F13044168AE07D7AA66BD94F261E77CAB809A8AA68BE828` |
+| `LoomWork-0.1.0-win-x64.zip` | 161,077,286 字节（153.6 MiB） | `E3B2014A125AAD042C7367FC7A729B7881EDA42100643B51280ECEF67E20A601` |
+
+- 对最终安装包内容（`release/win-unpacked` 的隔离 ASCII 副本，独立 `--user-data-dir` 与数据目录）再次运行打包应用冒烟通过：`isPackaged=true`、无登录页直接进入本地工作区、认证接口返回 404、跨 Electron 配置目录共享本地数据、最近使用的旧档案自动迁移；测试结束后已清理隔离目录。能力策略、审批开关与迁移逻辑已包含在服务的 `app.asar` 内，并由上面的集成测试、浏览器冒烟与构建产物校验覆盖。

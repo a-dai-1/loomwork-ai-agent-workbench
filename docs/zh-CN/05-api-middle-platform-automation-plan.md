@@ -881,10 +881,10 @@ W4 未通过时，不进入批量或生产写入；只读导入仍可独立交�
 | --- | --- | --- |
 | 文档导入 | 通用 OpenAPI 3.x / Swagger 2.0，JSON/YAML；本地 `$ref` 解析；路径/查询/请求头和顶层 JSON 对象请求体；只读/写操作分类；按“只读必填输入是写操作必填输入子集 + 路径相近”自动规划回读验证；不支持的操作带导入提示跳过 | 没有为 myBlog、商品或订单硬编码；multipart/文件、OAuth、GraphQL、SOAP、gRPC、cookie/formData、`oneOf`/`anyOf` 请求体、带请求体的 GET/HEAD 不支持 |
 | 连接与凭据 | 基础地址 + 无需认证/Bearer/自定义请求头；AES-256-GCM 加密保存；`LOOMWORK_CONNECTOR_SECRET_KEY` 或每用户密钥文件；凭据只写、不回传、日志脱敏；拒绝内嵌凭据、链路本地/已知元数据地址；不跟随重定向 | 没有 OAuth 授权流、外部令牌代理、企业共享凭据库或 keychain 集成；有意允许本地/内网 API 目标 |
-| 能力目录与工具 | 读能力默认启用、写能力默认禁用；连接测试；能力开关；`connector_<id>_<capability>` 工具名；Ajv 参数校验；Agent 每次运行重新导出已启用工具 | 没有领域能力包、条件策略、RBAC、配额或自动审批开关 |
+| 能力目录与工具 | 所有能力默认启用；连接测试；每接口可用与审批开关（GET 默认无需批准，其他方法默认需要批准）；审批开启时读写均等待批准，关闭时写操作仍保留预览/复核/验证/审计；`connector_<id>_<capability>` 工具名；Ajv 参数校验；Agent 每次运行重新导出已启用工具；旧能力文件一次性迁移 | 没有领域能力包、条件策略、RBAC、配额或企业级集中审批策略 |
 | 写操作网关 | 审批前通过回读接口快照并生成字段级前后差异；审批绑定参数摘要、能力指纹、连接器地址/认证/凭据指纹；提交前再次核对已映射字段；处理 HTTP 非 2xx 及 HTTP 200 的 `success:false`/`ok:false`；写后回读验证；失败请求记为“结果未确认”并审计 | 未做幂等键、重试、批量事务或跨连接器编排；验证链接和字段映射为自动启发式，不能验证的字段保持未验证 |
 | 回档与审计 | 24 小时窗口；每个变更字段都有可比较旧值、回读验证通过、连接器与相关能力仍启用且与写入时指纹一致时提供回档；回档前复核当前值，逆向写后验证；不可回档原因显式记录；每用户审计保存操作者、来源、字段、验证、回档状态与时间 | 不自动回档；配置/规格变化后旧变更失效；审计上限 200 条；没有企业集中审计或 OA/BPM 审批联动 |
-| 界面与 Agent | 侧栏 API 连接器入口，在右侧内容区以页面展示（非弹窗，页头含侧栏开关与返回，页脚“返回对话”）；文件/粘贴导入；文档摘要与导入提示；能力开关；连接测试；审批弹窗字段差异、回读字段和回档提示；变更审计与回档确认；中英双语文案；内部工具策略覆盖连接器工具 | 仍未提供资产上传、映射编辑器、批量变更视图或跨设备同步 |
+| 界面与 Agent | 侧栏 API 连接器入口，在右侧内容区以页面展示（非弹窗，页头含侧栏开关与返回，页脚“返回对话”）；文件/粘贴导入；文档摘要与导入提示；每个接口的可用与审批开关；连接测试；审批弹窗字段差异、回读字段和回档提示；变更审计与回档确认；中英双语文案；内部工具策略覆盖连接器工具 | 仍未提供资产上传、映射编辑器、批量变更视图或跨设备同步 |
 
 B.1 的能力由 `src/server/connectors/` 中的文档解析、加密存储、变更审计与服务网关实现，并通过 `src/server/chat/agent.ts` 暴露给 Agent；界面位于 `src/client/components/ConnectorSettings.tsx` 与 `ConnectorDiff.tsx`，外层以共享 `Modal` 的页面模式渲染在右侧内容区；连接器表单与四步引导留在该设置页内，写入审批和回档/删除确认仍为对话框。
 
@@ -899,7 +899,7 @@ B.1 的能力由 `src/server/connectors/` 中的文档解析、加密存储、�
 - `npm run check` 通过：TypeScript 类型检查、ESLint、Prettier、Vitest、Web/服务端构建、Electron 构建与 `verify:dist`。默认测试为 18 个文件、82 项（81 项通过，1 项需要本机 myBlog 的联调用例默认跳过）；Web 构建 2576 个模块、4 个客户端产物文件。
 - 导入单元测试 5 项：myBlog 测试文档的操作/验证链接、Swagger 2.0 YAML 与 basePath、本地 `$ref`、带提示跳过不支持操作、拒绝危险路径和未知版本。
 - 网关集成测试 11 项：读工具与连接测试（无审批）、参数校验、审批前预览、拒绝不写入、批准后写入与回读验证、审计、回档、拒绝重复回档、审批期间资源变化不覆盖、审批期间连接器地址变化不写入、配置变化后旧变更不可回档、业务 `success:false` 与 HTTP 5xx 失败审计、验证失败/字段缺失禁用回档、自定义请求头认证、错误凭据测试、元数据地址拒绝、跨用户隔离与凭据不回传。
-- 浏览器 `npm run test:ui` 通过：在真实构建应用里导入 OpenAPI 文件、测试连接、启用写能力；验证连接器页位于右侧内容区（`role=region`，无弹窗遮罩/对话框，侧栏高亮当前入口，页头含侧栏开关/返回/标题，页脚“返回对话”）、两个连接器的标签页、卡片隔离和保存后选中状态；验证连接器页面内切换表单与引导、页头返回回到列表；在对话中触发并审批连接器写入（审批窗口展示字段差异、回读字段与回档提示）、看到当前标签页验证通过的审计记录（切换到另一标签页时记录被过滤）并在界面中回档恢复上游值；另验证新手引导只在首次空列表进入时自动展示、刷新后不再自动弹出，并覆盖移动端设置页（抽屉自动收起、页头保留侧栏开关）。截图见 [connector-tabs.png](../assets/connector-tabs.png)、[connector-form.png](../assets/connector-form.png)、[connector-settings.png](../assets/connector-settings.png)、[chat-connector-approval.png](../assets/chat-connector-approval.png)、[connector-change.png](../assets/connector-change.png)、[connector-rolled-back.png](../assets/connector-rolled-back.png)。
+- 浏览器 `npm run test:ui` 通过：在真实构建应用里导入 OpenAPI 文件、测试连接、验证所有能力默认可用并切换每个接口的可用与“需要批准”开关；验证连接器页位于右侧内容区（`role=region`，无弹窗遮罩/对话框，侧栏高亮当前入口，页头含侧栏开关/返回/标题，页脚“返回对话”）、两个连接器的标签页、卡片隔离和保存后选中状态；验证连接器页面内切换表单与引导、页头返回回到列表；在对话中触发并审批连接器写入（审批窗口展示字段差异、回读字段与回档提示）、看到当前标签页验证通过的审计记录（切换到另一标签页时记录被过滤）并在界面中回档恢复上游值；另验证新手引导只在首次空列表进入时自动展示、刷新后不再自动弹出，并覆盖移动端设置页（抽屉自动收起、页头保留侧栏开关）。截图见 [connector-tabs.png](../assets/connector-tabs.png)、[connector-form.png](../assets/connector-form.png)、[connector-settings.png](../assets/connector-settings.png)、[chat-connector-approval.png](../assets/chat-connector-approval.png)、[connector-change.png](../assets/connector-change.png)、[connector-rolled-back.png](../assets/connector-rolled-back.png)。
 - `npm run test:github-ui`、`npm run test:electron`、`npm run test:electron:github` 均通过；Electron 侧栏断言已更新为 5 个配置入口 + 独立设置入口。
 - 真实 myBlog 联调 `npm run test:myblog` 通过：以本地 myBlog 的 `.env` 中 `JWT_SECRET` 在内存签发短时令牌，通过 LoomWork 的连接器读取临时文章、审批修改标题、对真实 MySQL 响应回读验证、回档恢复，并在结束后删除临时记录。清理后 `tag=loomwork-smoke` 的文章为 0，总数回到 43。测试未修改 myBlog 源码、表结构或既有文章。
 - 联调同时发现 myBlog 自身的外部缺陷：其 `POST /api/blog/create` 返回 HTTP 500（`Field 'postsId' doesn't have a default value`），因为 `posts.postsId` 没有默认值或自增。联调用例因此仅用测试夹具直接插入一条带唯一标题的自有草稿行并在结束时精确删除；这也说明“业务失败/上游错误被误判为成功”的防护必须覆盖 HTTP 200 的 `success:false`，对应能力已由假上游集成测试验证。

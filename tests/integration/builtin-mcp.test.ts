@@ -62,6 +62,7 @@ interface CompactCapability {
   path: string;
   readOnly: boolean;
   enabled: boolean;
+  requiresApproval: boolean;
 }
 
 interface CompactConnector {
@@ -460,8 +461,13 @@ describe('Built-in MCP', () => {
       enabled: true,
     });
     expect(created.capabilities).toHaveLength(3);
+    expect(created.capabilities.every((item) => item.enabled)).toBe(true);
     const writeCapability = created.capabilities.find((item) => !item.readOnly);
     if (!writeCapability) throw new Error('Missing write capability.');
+    expect(writeCapability.requiresApproval).toBe(true);
+    const readCapability = created.capabilities.find((item) => item.readOnly);
+    if (!readCapability) throw new Error('Missing read capability.');
+    expect(readCapability.requiresApproval).toBe(false);
 
     const listed = await context.mcp.callTool(tool('connectors_list'), {});
     expect(listed.isError).toBe(false);
@@ -484,6 +490,22 @@ describe('Built-in MCP', () => {
     expect(enable.isError).toBe(false);
     const enabled = parseTool<{ connector: CompactConnector }>(enable).connector;
     expect(enabled.capabilities.find((item) => item.id === writeCapability.id)?.enabled).toBe(true);
+
+    const approvalBypass = await context.mcp.callTool(tool('connectors_set_capability_enabled'), {
+      connectorId: created.id,
+      capabilityId: writeCapability.id,
+      enabled: true,
+      requiresApproval: false,
+    });
+    expect(approvalBypass.isError).toBe(true);
+    const afterBypass = await context.mcp.callTool(tool('connectors_list'), {
+      connectorId: created.id,
+    });
+    expect(
+      parseTool<{ connectors: CompactConnector[] }>(afterBypass).connectors[0].capabilities.find(
+        (item) => item.id === writeCapability.id,
+      )?.requiresApproval,
+    ).toBe(true);
 
     const updated = await context.mcp.callTool(tool('connectors_update'), {
       id: created.id,

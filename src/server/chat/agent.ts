@@ -489,9 +489,9 @@ export class AgentService {
       status: isSkillTool
         ? 'running'
         : connectorMeta
-          ? connectorMeta.readOnly
-            ? 'running'
-            : 'pending_approval'
+          ? connectorMeta.requiresApproval
+            ? 'pending_approval'
+            : 'running'
           : meta?.autoApprove
             ? 'running'
             : 'pending_approval',
@@ -516,6 +516,7 @@ export class AgentService {
     }
 
     let prepared: PreparedConnectorAction | null = null;
+    let approvalView: ToolCallView = { ...view };
     if (connectorMeta && !connectorMeta.readOnly) {
       const prepareStartedAt = Date.now();
       try {
@@ -536,8 +537,16 @@ export class AgentService {
         return;
       }
       const withPreview = context.updateToolView(view.id, { preview: prepared.preview });
-      if (withPreview) emit({ type: 'tool_call', toolCall: { ...withPreview } });
-      const approved = await requestApproval(withPreview ?? { ...view, preview: prepared.preview });
+      if (withPreview) {
+        approvalView = withPreview;
+        emit({ type: 'tool_call', toolCall: { ...withPreview } });
+      } else {
+        approvalView = { ...view, preview: prepared.preview };
+      }
+    }
+
+    if (connectorMeta?.requiresApproval) {
+      const approved = await requestApproval(approvalView);
       if (!approved) {
         pushToolResult(
           view,

@@ -459,6 +459,18 @@ try {
     await page.screenshot({ path: path.join(assetsDir, name), fullPage });
   };
 
+  const waitForSwitch = async (label, checked) => {
+    await page.waitForFunction(
+      ({ ariaLabel, expected }) =>
+        [...document.querySelectorAll('[role="switch"]')].some(
+          (element) =>
+            element.getAttribute('aria-label') === ariaLabel &&
+            element.getAttribute('aria-checked') === String(expected),
+        ),
+      { ariaLabel: label, expected: checked },
+    );
+  };
+
   const expectSettingsPage = async (label) => {
     const locator = page.locator('.settings-page');
     await locator.waitFor();
@@ -1006,20 +1018,55 @@ try {
   await dialog.waitFor({ state: 'hidden' });
 
   assert(
-    (await panel.getByText('Write · approval', { exact: true }).count()) === 1,
-    'the write capability must be labelled as approval-gated',
+    (await panel.getByText('Approval required', { exact: true }).count()) === 1 &&
+      (await panel.getByText('No approval', { exact: true }).count()) === 2,
+    'GET operations must skip approval by default and other methods must require it',
   );
-  await panel.getByRole('switch', { name: 'Enable capability: Update an item' }).click();
+  for (const title of ['List items', 'Get one item', 'Update an item']) {
+    assert(
+      (await panel
+        .getByRole('switch', { name: `Enable capability: ${title}` })
+        .getAttribute('aria-checked')) === 'true',
+      `all operations must be available by default: ${title}`,
+    );
+  }
+  for (const title of ['List items', 'Get one item']) {
+    assert(
+      (await panel
+        .getByRole('switch', { name: `Requires approval: ${title}` })
+        .getAttribute('aria-checked')) === 'false',
+      `GET operations must not require approval by default: ${title}`,
+    );
+  }
+  assert(
+    (await panel
+      .getByRole('switch', { name: 'Requires approval: Update an item' })
+      .getAttribute('aria-checked')) === 'true',
+    'non-GET operations must require approval by default',
+  );
+
+  const availabilitySwitch = panel.getByRole('switch', {
+    name: 'Enable capability: Update an item',
+  });
+  await availabilitySwitch.click();
+  await page.getByText('Capability disabled', { exact: true }).waitFor();
+  await waitForSwitch('Enable capability: Update an item', false);
+  await availabilitySwitch.click();
   await page.getByText('Capability enabled', { exact: true }).waitFor();
-  await page.waitForFunction(
-    (label) =>
-      [...document.querySelectorAll('[role="switch"]')].some(
-        (element) =>
-          element.getAttribute('aria-label') === label &&
-          element.getAttribute('aria-checked') === 'true',
-      ),
-    'Enable capability: Update an item',
-  );
+  await waitForSwitch('Enable capability: Update an item', true);
+
+  const approvalSwitch = panel.getByRole('switch', {
+    name: 'Requires approval: Update an item',
+  });
+  await approvalSwitch.click();
+  await page
+    .getByText('Calls to this operation no longer require approval', { exact: true })
+    .waitFor();
+  await waitForSwitch('Requires approval: Update an item', false);
+  await approvalSwitch.click();
+  await page.getByText('Calls to this operation now require approval', { exact: true }).waitFor();
+  await waitForSwitch('Requires approval: Update an item', true);
+
   await panel.getByRole('button', { name: 'Test', exact: true }).click();
   await page.getByText(/Connection succeeded \(HTTP 200, \d+ ms\)/).waitFor();
   await panel.getByText(/Last test OK · HTTP 200/).waitFor();
@@ -1201,7 +1248,7 @@ try {
   for (const capability of [
     'Chat with any OpenAI-compatible model',
     'Call MCP tools, with approval for key actions',
-    'Turn existing APIs into approval-gated tools',
+    'Turn existing APIs into tools with per-operation approval',
     'Load skills on demand; data stays local',
   ]) {
     await page.getByText(capability, { exact: true }).waitFor();

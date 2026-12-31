@@ -130,7 +130,7 @@
 │   ├── providers.json             # 模型服务与当前选择（含 API Key）
 │   ├── mcp-servers.json           # 外部 MCP 配置（含 env/headers 密钥）与内置工具审批覆盖值
 │   ├── skills.json                # 技能列表
-│   ├── connectors.json            # 加密凭据与导入的能力
+│   ├── connectors.json            # 加密凭据、能力、可用与审批开关（version 2）
 │   ├── connector-changes.json     # 写入审计、验证与回档数据
 │   ├── connector-secrets.key      # 未设置环境变量时生成的密钥
 │   ├── workspace/                 # 内置 MCP 文件工具沙箱
@@ -142,6 +142,8 @@
 ```
 
 首次启动若 `workspace/` 不存在：读取旧 `users.json` 的 `lastLoginAt` 选择最近使用的 `users/<storageKey>/`（文件缺失/损坏或没有有效条目时按目录修改时间）；先复制到 `<dataDir>/.workspace-migrating-<random>/`，再原子重命名到 `workspace/`。已有 `workspace/` 永不覆盖；迁移失败不留下半成品目录；旧数据不合并、不删除。`auth-config.json`、`users.json`、`sessions.json` 不再被加载为有效配置。
+
+`connectors.json` 当前为 `version: 2`。启动时 `ConnectorStore.migrateCapabilityDefaults()` 对旧版 `version: 1` 文件执行一次迁移：旧策略中由默认值关闭的写能力改为可用，明确关闭的读能力保持关闭，非默认的 `requiresApproval` 保留，其余审批要求按 HTTP 方法推导（仅 GET 为 `false`，其他方法为 `true`）。迁移在写锁内原子写回，之后不再重复；新能力默认 `enabled: true` 且 `requiresApproval` 按方法推导，重新导入文档时按 `operationKey` 保留已有能力的两项开关。
 
 ### 3.2 JSON 写入规则
 
@@ -233,7 +235,7 @@
 | PUT/DELETE | `/api/skills/:id` | 部分更新 / 删除 |
 | GET/POST | `/api/connectors` | 连接器列表与变更审计 / 从 API 文档创建连接器 |
 | PUT/PATCH/DELETE | `/api/connectors/:id` | 编辑 / 启停 / 删除连接器 |
-| PATCH | `/api/connectors/:id/capabilities/:capabilityId` | 启用或停用单个能力 |
+| PATCH | `/api/connectors/:id/capabilities/:capabilityId` | 启用/停用单个能力或设置 `requiresApproval`；两项可单独或同时提交，至少提供一项 |
 | POST | `/api/connectors/:id/test` | 测试只读探测能力并记录结果 |
 | POST | `/api/connectors/inspect` | 只读解析 `specText` 并返回接口、嵌套入参与类型预览，不保存连接器 |
 | POST | `/api/connectors/generate` | 使用当前活动模型把上传/粘贴的文本来源转换为 OpenAPI 3.x 或 Swagger 2.0 草案；校验后返回预览与 `specText`，不保存源内容或连接器 |
@@ -271,7 +273,7 @@
 2. 构建系统提示：LoomWork 基础角色与诚实原则 + 启用技能目录（标题、描述、标识）+ 内部 MCP 工具策略（仅当存在 MCP 工具时）。
 3. 组装工具：`load_skill`（存在启用技能时）+ 已连接 MCP 服务导出的工具。
 4. 最多 80 次模型请求。每次流式调用累加正文、思考与工具调用；每次模型请求从发起、等待响应头到响应体读取结束受 60 秒空闲超时约束，每收到一个数据块重置计时器；超时以 `MODEL_TIMEOUT` 错误事件结束并中止上游请求。存在工具调用时顺序执行，再进入下一轮。若模型返回的 `finish_reason` 为 `length` 且没有工具调用，将本段正文追加到助手消息和步骤，并向模型追加一条续写指令（要求从停止处继续且不重复已输出内容），然后进入下一轮；自动续写同样计入 80 次上限。
-5. MCP 工具执行前走审批：外部 MCP 服务默认审批（除非该服务 `autoApprove=true`）；内置 MCP 按共享工作区的逐工具选择审批，只读查看类默认免审批，写入、删除、网络请求等默认需审批；API 连接器写操作始终审批。拒绝记录为工具结果“用户拒绝”，模型基于此继续回答。
+5. 工具执行前走审批：外部 MCP 服务默认审批（除非该服务 `autoApprove=true`）；内置 MCP 按共享工作区的逐工具选择审批，只读查看类默认免审批，写入、删除、网络请求等默认需审批。API 连接器所有能力默认启用，并按能力读取 `requiresApproval`：默认仅 GET 为 `false`，其他 HTTP 方法为 `true`。需要批准时先调用 `requestApproval`，拒绝记录为工具结果“用户拒绝”，模型基于此继续回答。读取能力（`readOnly=true`）即使需要批准也走 `executeRead`；写入能力在批准关闭时不请求审批，但仍依次执行 `prepareAction`（验证、回读快照、字段差异预览）与 `commitPrepared`（提交前复核、写入、回读验证、审计）。工具描述中的审批说明与 `meta.requiresApproval` 必须来自能力记录，而不是 `!readOnly`。
 6. 保存助手消息（`content`、`thinking`、工具时间线、供上下文重放的 `steps`、模型名、是否中止、是否达到步数上限 `limitReached`）；流式发送 `done`。达到 80 次上限时不以错误事件结束：保存当前正文、工具时间线与步骤，为未完成的工具调用补齐占位结果，标记 `limitReached: true`，前端在助手气泡内提示用户可发送“继续”。
 7. 上下文重放：用户消息 → 助手消息按步骤展开为 OpenAI 的 assistant(`tool_calls`) 与 tool 消息；仅保留最近 20 条 UI 消息；工具结果存储与回传上限 120,000 字符、时间线预览上限 20,000 字符。仅当超过上限时截断，并在内容末尾附带 `[Tool result truncated: <totalChars> characters total; only the beginning is included. Request a narrower range, paginate the result, or add filters to retrieve the rest.]`，不使用无法判断数据是否结束的静默省略号。
 8. 系统提示、内部策略与完整历史绝不通过事件或接口返回前端；错误详情对密钥与令牌脱敏。
@@ -302,6 +304,7 @@
 - `lib/api.ts` 的普通请求默认使用 60 秒 `AbortSignal.timeout`，并与调用方信号组合；超时映射为 `ApiError('REQUEST_TIMEOUT', 504)`。`streamChat` 不使用这 60 秒总超时（长时间流式回答与等待审批是合法状态），而由服务端模型空闲超时与用户取消控制。
 - `lib/api.ts` 可为长任务传入 `timeoutMs`；连接器 AI 文档生成使用 300 秒并传入独立的 `AbortController`。生成弹窗按“输入源内容 → 生成中 → 确认”三阶段展示；确认阶段必须明确点击“使用此文档”才调用父组件填入表单，关闭、返回或停止都不写入连接器。API 文档表格（`ApiDocumentTable`）只消费 `ConnectorSpecPreview`/已保存能力中的请求入参，按操作展开并按字段类型、位置、必填和说明展示。
 - 服务端 `generator.ts` 先收集完整回复再解析：提取任意语言标记的代码围栏、忽略字符串内花括号的配对 JSON 对象、未加围栏的 YAML 起始位置作为候选，并对候选 JSON 容忍字符串外的 `//`、`/* */` 注释与尾随逗号。模型以 `finish_reason=length` 停止时，把已收到的助手内容与续写指令追加到同一消息序列并继续请求（最多 3 次）；截断后仍不可解析时给出明确的输出长度错误。非截断回复无法得到 `openapi`/`swagger` 对象或 `{"error":...}` 时，以原始系统/用户提示加一条格式修正指令重试 1 次。所有分支最终都交由 `importOpenApiDocument` 校验。
+- 连接器卡片为每个能力显示 **可用** 与 **需要批准** 两个开关；GET 默认仅可用、POST/PUT/PATCH/DELETE/HEAD 默认两项都开启。界面对应调用 `PATCH /api/connectors/:id/capabilities/:capabilityId` 的 `{ enabled }` 或 `{ requiresApproval }`，不把 `requiresApproval` 字段加入内置 MCP 的工具参数；`connectors_create`/`connectors_update` 使用严格 schema，不能借由创建或更新连接器篡改审批策略。
 - 会话侧栏在桌面端可收起，窄屏转为抽屉；运行中的 Agent 禁用切换/新建/删除，提供明确停止按钮；离开页面时中断连接。
 - 通用设置入口位于 `ChatPage` 侧栏底部“知识库”下方分隔线后的“设置”行（图标 + 文字），在右侧内容区打开 `AppearanceSettings` 设置页。主题与字号变更立即调用 `applyUiAppearance` 并持久化；语言由设置页中的 `i18n.changeLanguage` 切换，并监听 `languageChanged` 写入 `locale`。顶栏不渲染语言切换。
 
@@ -380,9 +383,9 @@
 | 层级 | 工具 | 覆盖重点 |
 | --- | --- | --- |
 | 单元 | Vitest | 原子 JSON、路径隔离、回环绑定与远程显式 opt-in 配置、OpenAI SSE 解析（分片/推理/工具/JSON 兜底）、Markdown 技能解析、i18n 键一致、字号预设与归一化、密钥掩码/脱敏 |
-| 集成 | Vitest + 真实本地 HTTP + 假上游 | 无登录直接访问、`/api/auth/*` 返回 404、无需 Cookie 共享模型服务与技能、不生成登录/会话文件、最近使用的旧档案原子迁移并保留旧目录、已有工作区不被覆盖、模型服务 CRUD 与测试、MCP API、技能（初始为空、遗留内置记录过滤、CRUD、校验）、对话流与审批、真实 MCP stdio 工具调用、连接器网关与 AI 文档检查/生成（嵌套入参预览、当前活动模型、无工具定义、不可信源提示、Swagger 2.0 输出、jsonc 围栏/注释/尾随逗号、截断续写、1 次格式修正重试、无效/空回复、无模型与来源大小限制、不自动保存） |
+| 集成 | Vitest + 真实本地 HTTP + 假上游 | 无登录直接访问、`/api/auth/*` 返回 404、无需 Cookie 共享模型服务与技能、不生成登录/会话文件、最近使用的旧档案原子迁移并保留旧目录、已有工作区不被覆盖、模型服务 CRUD 与测试、MCP API、技能（初始为空、遗留内置记录过滤、CRUD、校验）、对话流与审批、真实 MCP stdio 工具调用、连接器网关与 AI 文档检查/生成（嵌套入参预览、当前活动模型、无工具定义、不可信源提示、Swagger 2.0 输出、jsonc 围栏/注释/尾随逗号、截断续写、1 次格式修正重试、无效/空回复、无模型与来源大小限制、不自动保存）、能力默认全部启用、GET 与非 GET 的审批差异、逐接口审批开关与执行、旧数据一次性迁移、内置 MCP 不能修改审批要求 |
 | 构建 | `tsc --noEmit`、`vite build`、`tsup`、`tsup --config tsup.electron.config.ts` | 前后端与 Electron 主进程/预加载类型、生产构建、前端产物不含内部 MCP 策略正文 |
-| 浏览器冒烟 | Playwright Core + 无头 Chrome | 无登录页/账号控件、直接进入本地工作区、顶栏无语言下拉与无悬浮设置按钮、侧栏知识库下方的设置行及分隔线、统一自绘下拉框、六个右侧设置页（`role=region`、无弹窗遮罩/对话框、侧栏当前项高亮、页面间直接切换、移动端抽屉收起）、模型设置重开后的已保存密钥掩码/更改/取消、欢迎页四项能力与推荐提示词填入输入框、亮/暗主题、CN/EN、字号预设与自定义、真实 MCP 工具审批、持久化、i18n、全新浏览器上下文无 Cookie 共享本地数据、移动端视口、连接器 AI 文档生成（多文件/粘贴/忽略二进制、当前模型、确认前不填入、返回修改、显式使用、表格与嵌套字段/类型/缩进、取消丢弃）及表单/已保存连接器表格查看 |
+| 浏览器冒烟 | Playwright Core + 无头 Chrome | 无登录页/账号控件、直接进入本地工作区、顶栏无语言下拉与无悬浮设置按钮、侧栏知识库下方的设置行及分隔线、统一自绘下拉框、六个右侧设置页（`role=region`、无弹窗遮罩/对话框、侧栏当前项高亮、页面间直接切换、移动端抽屉收起）、模型设置重开后的已保存密钥掩码/更改/取消、欢迎页四项能力与推荐提示词填入输入框、亮/暗主题、CN/EN、字号预设与自定义、真实 MCP 工具审批、持久化、i18n、全新浏览器上下文无 Cookie 共享本地数据、移动端视口、连接器 AI 文档生成（多文件/粘贴/忽略二进制、当前模型、确认前不填入、返回修改、显式使用、表格与嵌套字段/类型/缩进、取消丢弃）及表单/已保存连接器表格查看、连接器所有能力默认可用、GET 默认无需批准/其他方法默认需批准、可用与审批开关切换并能恢复 |
 | 桌面冒烟 | Playwright `_electron` + 真实 Electron | 内嵌回环服务、preload 桥、无登录页/账号控件、直接打开的本地工作区与聊天壳 |
 | 手工验收 | Electron / 浏览器 | 真实窗口尺寸、视觉、首次升级旧数据迁移、侧栏设置入口与下拉框、通过设置切换语言、审批弹窗、刷新/重启持久化 |
 

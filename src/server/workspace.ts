@@ -168,6 +168,7 @@ export async function createLocalWorkspace(
   const skills = new SkillStore(root);
   const conversations = new ConversationStore(root);
   const connectors = new ConnectorStore(root);
+  await connectors.migrateCapabilityDefaults();
   const connectorChanges = new ConnectorChangeStore(root);
   const connectorService = new ConnectorService(connectors, connectorChanges);
   const builtinMcp = new BuiltinMcpService(root, connectors, connectorService, skills);

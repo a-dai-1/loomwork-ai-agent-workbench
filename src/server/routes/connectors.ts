@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { LIMITS } from '../../shared/constants';
 import {
-  connectorCapabilityToggleSchema,
+  connectorCapabilityUpdateSchema,
   connectorCreateSchema,
   connectorEnabledSchema,
   connectorUpdateSchema,
@@ -141,9 +141,9 @@ export function createConnectorsRouter(services: AppServices): Router {
       'CONNECTOR_CAPABILITY_NOT_FOUND',
       'Connector capability not found.',
     );
-    const { enabled } = parseInput(connectorCapabilityToggleSchema, req.body);
+    const input = parseInput(connectorCapabilityUpdateSchema, req.body);
     res.json({
-      connector: await context.connectors.setCapabilityEnabled(id, capabilityId, enabled),
+      connector: await context.connectors.updateCapability(id, capabilityId, input),
     });
   });
 

@@ -529,6 +529,33 @@ export function ConnectorSettings({ open, onClose, pageLeading }: ConnectorSetti
     }
   };
 
+  const toggleCapabilityApproval = async (
+    connector: ConnectorView,
+    capability: ConnectorCapabilityView,
+    requiresApproval: boolean,
+  ): Promise<void> => {
+    if (busyIds.has(connector.id) || testingIds.has(connector.id)) return;
+    setMembership(setBusyIds, connector.id, true);
+    try {
+      await api<{ connector: ConnectorView }>(
+        `/connectors/${connector.id}/capabilities/${capability.id}`,
+        { method: 'PATCH', body: { requiresApproval } },
+      );
+      await load(true);
+      toast.push(
+        t(
+          requiresApproval
+            ? 'connectors.capabilityApprovalOnToast'
+            : 'connectors.capabilityApprovalOffToast',
+        ),
+      );
+    } catch (error) {
+      toast.push(describeError(t, error) || t('toast.saveFailed'), 'error');
+    } finally {
+      setMembership(setBusyIds, connector.id, false);
+    }
+  };
+
   const confirmDelete = async (): Promise<void> => {
     if (!deleting || deleteBusy) return;
     setDeleteBusy(true);
@@ -999,8 +1026,24 @@ export function ConnectorSettings({ open, onClose, pageLeading }: ConnectorSetti
                                                   >
                                                     {capability.readOnly
                                                       ? t('connectors.readOnlyBadge')
-                                                      : t('connectors.writeApprovalBadge')}
+                                                      : t('connectors.writeBadge')}
                                                   </span>
+                                                  <span
+                                                    className={`tag ${
+                                                      capability.requiresApproval
+                                                        ? 'tag--sand'
+                                                        : 'tag--muted'
+                                                    }`}
+                                                  >
+                                                    {capability.requiresApproval
+                                                      ? t('connectors.approvalRequiredBadge')
+                                                      : t('connectors.approvalNotRequiredBadge')}
+                                                  </span>
+                                                  {!capability.enabled && (
+                                                    <span className="tag tag--muted">
+                                                      {t('connectors.capabilityDisabledBadge')}
+                                                    </span>
+                                                  )}
                                                 </div>
                                                 <p className="connector-cap__name">
                                                   <strong>{capability.title}</strong>
@@ -1011,8 +1054,14 @@ export function ConnectorSettings({ open, onClose, pageLeading }: ConnectorSetti
                                                 <div className="connector-cap__meta">
                                                   <span>
                                                     {capability.readOnly
-                                                      ? t('connectors.capabilityReadHint')
-                                                      : t('connectors.capabilityWriteHint')}
+                                                      ? capability.requiresApproval
+                                                        ? t('connectors.capabilityReadApprovalHint')
+                                                        : t('connectors.capabilityReadHint')
+                                                      : capability.requiresApproval
+                                                        ? t(
+                                                            'connectors.capabilityWriteApprovalHint',
+                                                          )
+                                                        : t('connectors.capabilityWriteHint')}
                                                   </span>
                                                   {!capability.readOnly && (
                                                     <>
@@ -1042,14 +1091,40 @@ export function ConnectorSettings({ open, onClose, pageLeading }: ConnectorSetti
                                                   )}
                                                 </div>
                                               </div>
-                                              <Switch
-                                                checked={capability.enabled}
-                                                onChange={(next) =>
-                                                  void toggleCapability(connector, capability, next)
-                                                }
-                                                label={`${t('connectors.enableCapability')}: ${capability.title}`}
-                                                busy={rowBusy}
-                                              />
+                                              <div className="connector-cap__controls">
+                                                <div className="connector-cap__control">
+                                                  <span>{t('connectors.availableLabel')}</span>
+                                                  <Switch
+                                                    checked={capability.enabled}
+                                                    onChange={(next) =>
+                                                      void toggleCapability(
+                                                        connector,
+                                                        capability,
+                                                        next,
+                                                      )
+                                                    }
+                                                    label={`${t('connectors.enableCapability')}: ${capability.title}`}
+                                                    busy={rowBusy}
+                                                  />
+                                                </div>
+                                                <div className="connector-cap__control">
+                                                  <span>
+                                                    {t('connectors.requiresApprovalLabel')}
+                                                  </span>
+                                                  <Switch
+                                                    checked={capability.requiresApproval}
+                                                    onChange={(next) =>
+                                                      void toggleCapabilityApproval(
+                                                        connector,
+                                                        capability,
+                                                        next,
+                                                      )
+                                                    }
+                                                    label={`${t('connectors.requiresApprovalLabel')}: ${capability.title}`}
+                                                    busy={rowBusy}
+                                                  />
+                                                </div>
+                                              </div>
                                             </div>
                                           ))}
                                         </div>

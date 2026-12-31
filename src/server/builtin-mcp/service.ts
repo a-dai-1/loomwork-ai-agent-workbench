@@ -529,7 +529,7 @@ export class BuiltinMcpService implements BuiltinMcpProvider {
         name: 'connectors_create',
         defaultRequiresApproval: true,
         description:
-          'Create an API connector from an OpenAPI 3.x or Swagger 2.0 document. Provide specText inline or specPath relative to the built-in workspace. For bearer/header auth provide a credential; it is redacted from approval and chat history. Write capabilities start disabled.',
+          'Create an API connector from an OpenAPI 3.x or Swagger 2.0 document. Provide specText inline or specPath relative to the built-in workspace. For bearer/header auth provide a credential; it is redacted from approval and chat history. All capabilities start enabled; GET operations skip approval by default and other methods require approval. Approval requirements can only be changed in the local connector UI.',
         inputSchema: objectSchema(
           {
             ...connectorPropertySchema,
@@ -569,7 +569,7 @@ export class BuiltinMcpService implements BuiltinMcpProvider {
         name: 'connectors_set_capability_enabled',
         defaultRequiresApproval: true,
         description:
-          'Enable or disable one API connector capability. Read capabilities start enabled; write capabilities start disabled and always require approval.',
+          'Enable or disable one API connector capability. All capabilities start enabled; approval requirements are configured only in the local UI and cannot be changed through this tool.',
         inputSchema: objectSchema(
           {
             connectorId: { type: 'string' },
